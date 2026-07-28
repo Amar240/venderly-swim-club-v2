@@ -59,6 +59,18 @@ export const postDemoAdminSession = async (
   return response.data;
 };
 
+export interface ResetDemoActivityResponse {
+  clubId: string;
+  activeEvents: number;
+  historicalEvents: number;
+  guestAdmissions: number;
+}
+
+export const postResetDemoActivity = async (clubId: string): Promise<ResetDemoActivityResponse> => {
+  const response = await api.post<ResetDemoActivityResponse>(`/demo/${clubId}/reset-activity`);
+  return response.data;
+};
+
 export interface DashboardSummary {
   visitedToday: number;
   visitedTodayMembers: number;

@@ -126,6 +126,20 @@
   .secitem .ic{font-size:22px;margin-bottom:10px}
   .secitem h3{font-size:15.5px;font-weight:600;margin-bottom:6px}
   .secitem p{font-size:13.5px;color:var(--muted)}
+  .plans{display:grid;grid-template-columns:repeat(2,1fr);gap:20px;max-width:860px;margin:0 auto}
+  @media(max-width:720px){.plans{grid-template-columns:1fr}}
+  .plan{position:relative;background:linear-gradient(165deg,rgba(16,41,65,.6),rgba(11,30,48,.45));border:1px solid var(--line);border-radius:18px;padding:32px 28px;text-align:center;transition:.25s}
+  .plan:hover{transform:translateY(-4px);border-color:rgba(62,224,255,.34)}
+  .plan.best{border-color:rgba(31,208,214,.5);background:rgba(31,208,214,.07)}
+  .plan .tagbest{position:absolute;top:-12px;left:50%;transform:translateX(-50%);background:linear-gradient(103deg,var(--aqua),var(--cyan));color:#04222a;font-size:12px;font-weight:700;padding:5px 15px;border-radius:100px;white-space:nowrap}
+  .plan .term{font-size:14px;font-weight:600;color:var(--muted);letter-spacing:.06em;text-transform:uppercase;margin-bottom:14px}
+  .plan .price{font-family:"Space Grotesk";font-size:48px;font-weight:700;line-height:1}
+  .plan .per{font-size:15px;color:var(--muted);margin-top:6px}
+  .plan .trial{display:inline-block;margin:16px 0 20px;font-size:13px;font-weight:600;color:var(--aqua);background:rgba(31,208,214,.1);border:1px solid rgba(31,208,214,.24);padding:6px 14px;border-radius:100px}
+  .plan .note{font-size:13.5px;color:var(--muted);margin-top:16px;min-height:20px}
+  .plan .btn{width:100%;justify-content:center}
+  .pricefoot{text-align:center;margin-top:30px;font-size:15px;color:var(--muted)}
+  .pricefoot a{color:var(--aqua);font-weight:600}
   .final{position:relative;text-align:center;padding:104px 0;overflow:hidden}
   .final .glow-c{width:760px;height:520px;background:radial-gradient(circle,rgba(31,208,214,.28),transparent 62%);filter:blur(90px);position:absolute;top:-120px;left:50%;transform:translateX(-50%);z-index:0}
   .final .inner{position:relative;z-index:2}
@@ -146,11 +160,11 @@
     <div class="navlinks">
       <a href="#how">How it works</a>
       <a href="#features">Platform</a>
-      <a href="#who">Who it's for</a>
+      <a href="#pricing">Pricing</a>
     </div>
     <div class="navcta">
-      <a class="btn btn-ghost" href="https://secure.venderly.us/widget/booking/ezwySaqXb5XSli2nSsGe" target="_blank" rel="noopener">Book a demo</a>
-      <a class="btn btn-primary" href="#demo">See your club live →</a>
+      <a class="btn btn-ghost" href="https://secure.venderly.us/widget/bookings/splash/demo" target="_blank" rel="noopener">Schedule your demo</a>
+      <a class="btn btn-primary" href="#pricing">Start your free trial →</a>
     </div>
   </div>
 </nav>
@@ -163,12 +177,12 @@
     <div>
       <span class="eyebrow">Swim club &amp; pool management, by Venderly</span>
       <h1>See your swim club running.<br><span class="grad">In two minutes, not two weeks.</span></h1>
-      <p class="lede">Upload the member spreadsheet you already have. Splash Manager reads it and builds your club automatically, so you are looking at <b>your own members, families, and guest passes</b> in minutes. No setup project. No waiting for the season to start.</p>
+      <p class="lede">Tell us your club name and open a working dashboard right now, with <b>check-ins, family memberships, and guest passes</b> already running. When you are ready to go live, we bring your existing member list across for you.</p>
       <div class="cta-row">
-        <a class="btn btn-primary" href="#demo">See your club live →</a>
-        <a class="btn btn-ghost" href="https://secure.venderly.us/widget/booking/ezwySaqXb5XSli2nSsGe" target="_blank" rel="noopener">Book a demo</a>
+        <a class="btn btn-primary" href="https://ppzp8qkbhh.us-east-2.awsapprunner.com/demo">See a live club →</a>
+        <a class="btn btn-ghost" href="#pricing">Start your free trial</a>
       </div>
-      <div class="microtrust"><span class="dot"></span> Try it with your own member file, or with our sample club. No account needed.</div>
+      <div class="microtrust"><span class="dot"></span> No file to prepare. No account. About two minutes.</div>
     </div>
     <div class="dash">
       <div class="dash-top">
@@ -213,15 +227,15 @@
 
 <section class="blk" id="how" style="background:linear-gradient(180deg,transparent,rgba(16,41,65,.35),transparent)">
   <div class="stitle reveal">
-    <div class="kicker">See it in two minutes</div>
-    <h2>From your spreadsheet to your live club</h2>
-    <p>Other tools take one to two weeks and a setup team. Splash Manager shows you your own club, today.</p>
+    <div class="kicker">How it works</div>
+    <h2>From curious to open for the season</h2>
+    <p>Most systems need a one to two week setup project before you see anything at all. Splash Manager shows you a working club right now.</p>
   </div>
   <div class="steps">
-    <div class="step reveal"><div class="stepn">STEP 01</div><div class="stepic">📄</div><h3>Upload, or try our sample</h3><p>Drop in the list you already keep, CSV or Excel, any column layout. No file handy? Start with our sample club instead.</p></div>
-    <div class="step reveal"><div class="stepn">STEP 02</div><div class="stepic">✨</div><h3>It reads your columns, you approve</h3><p>Splash Manager works out which column is which automatically. You see exactly what it found, and can fix anything before it loads.</p></div>
-    <div class="step reveal"><div class="stepn">STEP 03</div><div class="stepic">📊</div><h3>See your club, built</h3><p>Browse your real memberships, families, and guest passes in a live dashboard made from your own file.</p></div>
-    <div class="step reveal"><div class="stepn">STEP 04</div><div class="stepic">🚀</div><h3>Make it real</h3><p>Like what you see? Book a walkthrough and we will get your club set up on Splash Manager for the season.</p></div>
+    <div class="step reveal"><div class="stepn">STEP 01</div><div class="stepic">🏊</div><h3>See a live club</h3><p>Tell us your club name and we open a working dashboard, built and named for your club. Nothing to prepare.</p></div>
+    <div class="step reveal"><div class="stepn">STEP 02</div><div class="stepic">✅</div><h3>Try the real thing</h3><p>Check members in, use guest passes, browse families and reports, exactly as your gate staff would on a busy Saturday.</p></div>
+    <div class="step reveal"><div class="stepn">STEP 03</div><div class="stepic">🚀</div><h3>Start your free trial</h3><p>Thirty days, no commitment, monthly or yearly. Activate your account whenever you have seen enough.</p></div>
+    <div class="step reveal"><div class="stepn">STEP 04</div><div class="stepic">✨</div><h3>We bring your members over</h3><p>Send the member list you already keep, however messy. Our AI maps it into your club in minutes, not a two week setup project.</p></div>
   </div>
 </section>
 
@@ -303,16 +317,45 @@
   </div>
 </section>
 
-<section class="final" id="demo">
+<section class="blk" id="pricing">
+  <div class="stitle reveal">
+    <div class="kicker">Pricing</div>
+    <h2>Try Splash Manager today</h2>
+    <p>You are one step away from streamlining your operations. Pick your plan to activate your account, with no commitment during your 30-day free trial.</p>
+  </div>
+  <div class="plans">
+    <div class="plan reveal">
+      <div class="term">Monthly</div>
+      <div class="price">$75</div>
+      <div class="per">per month</div>
+      <span class="trial">30-day free trial</span>
+      <a class="btn btn-ghost" href="https://buy.stripe.com/14A00i5QtgMH0q788afnO0s" target="_blank" rel="noopener">Start monthly plan</a>
+      <div class="note">Cancel any time during your trial.</div>
+    </div>
+    <div class="plan best reveal">
+      <span class="tagbest">Best value</span>
+      <div class="term">Yearly</div>
+      <div class="price">$750</div>
+      <div class="per">per year</div>
+      <span class="trial">30-day free trial</span>
+      <a class="btn btn-primary" href="https://buy.stripe.com/00waEW4MpfIDgp54VYfnO0t" target="_blank" rel="noopener">Start yearly plan</a>
+      <div class="note">Twelve months of access for the cost of ten.</div>
+    </div>
+  </div>
+  <div class="pricefoot reveal">Want to see it with your own setup first? <a href="https://secure.venderly.us/widget/bookings/splash/demo" target="_blank" rel="noopener">Schedule your demo</a></div>
+</section>
+
+<section class="final" id="get-started">
   <div class="glow-c"></div>
   <div class="wrap inner">
     <div class="eyebrow reveal" style="margin-bottom:22px">Get out of the spreadsheet</div>
-    <h2 class="reveal">See your own club running in minutes</h2>
-    <p class="reveal">Bring the member file you already have, or start with our sample club, and watch it get built in front of you. Or book a walkthrough and we will map your exact setup.</p>
+    <h2 class="reveal">Ready to run the season from one place?</h2>
+    <p class="reveal">Open a live club in about two minutes, or start your 30-day free trial. No commitment either way, and we bring your member list across when you are ready.</p>
     <div class="cta-row reveal" style="justify-content:center">
-      <a class="btn btn-primary" href="#" onclick="return false">See your club live →</a>
-      <a class="btn btn-ghost" href="https://secure.venderly.us/widget/booking/ezwySaqXb5XSli2nSsGe" target="_blank" rel="noopener">Book a demo</a>
+      <a class="btn btn-primary" href="#pricing">Start your free trial →</a>
+      <a class="btn btn-ghost" href="https://secure.venderly.us/widget/bookings/splash/demo" target="_blank" rel="noopener">Schedule your demo</a>
     </div>
+    <div class="microtrust reveal" style="justify-content:center;margin-top:22px"><span class="dot"></span> Or <a href="https://ppzp8qkbhh.us-east-2.awsapprunner.com/demo" style="color:var(--aqua);font-weight:600">see a live club first</a>, no account needed.</div>
   </div>
 </section>
 

@@ -7,6 +7,7 @@ import {
   type MemberDetailResponse,
   type ManualCheckinResponse
 } from "../lib/api";
+import { announceDemoCheckinCompleted } from "../lib/tourEvents";
 
 export interface ManualCheckinVariables {
   personId: string;
@@ -135,8 +136,12 @@ export const useManualCheckin = () => {
       const message = (error as any)?.response?.data?.error?.message ?? "Couldn't check in";
       toast.error(message);
     },
-    onSuccess: (data) => {
+    onSuccess: (data, variables) => {
       toast.success(`✓ Welcome ${data.personName}!`);
+      announceDemoCheckinCompleted({
+        personId: variables.personId,
+        personName: data.personName
+      });
     },
     onSettled: async (_data, _error, variables) => {
       await Promise.all([

@@ -17,18 +17,40 @@ import { loadIngestResult } from "../ingestion/load";
 import { HEADER_SCAN_ROWS, InvalidHeaderRowError } from "../ingestion/parse";
 import { logger } from "../lib/logger";
 import { prisma } from "../lib/prisma";
+import { seedSampleDemoActivity } from "../lib/sampleDemoActivity";
+import { getActiveDemoProspect } from "../lib/demoAccess";
 import { HttpError } from "../middleware/errorHandler";
 import { createDemoRateLimit } from "../middleware/demoRateLimit";
 
 const startDemoSchema = z.object({
   clubName: z.string().trim().min(1).max(160),
   contactName: z.string().trim().min(1).max(120),
-  email: z.string().trim().email().toLowerCase(),
-  authorized: z.literal(true)
+  email: z.string().trim().email().toLowerCase()
 });
 
 const clubParamsSchema = z.object({
   clubId: z.string().uuid()
+});
+
+export const demoTourEventSchema = z.object({
+  prospectId: z.string().uuid(),
+  sessionId: z.string().uuid(),
+  tour: z.enum(["public", "admin"]),
+  tourVersion: z.string().trim().min(1).max(20),
+  event: z.enum([
+    "tour_offered",
+    "tour_started",
+    "tour_step_viewed",
+    "tour_action_completed",
+    "tour_skipped",
+    "tour_completed",
+    "full_admin_opened",
+    "trial_clicked",
+    "demo_booking_clicked",
+    "demo_activity_reset"
+  ]),
+  stepId: z.string().trim().min(1).max(80).optional(),
+  stepNumber: z.number().int().min(1).max(50).optional()
 });
 
 const mappingOverridesSchema = z.array(z.object({
@@ -45,6 +67,7 @@ const HOUR_MS = 60 * 60 * 1000;
 const startRateLimit = createDemoRateLimit({ max: 20, windowMs: HOUR_MS });
 const uploadRateLimit = createDemoRateLimit({ max: 20, windowMs: HOUR_MS });
 const overviewRateLimit = createDemoRateLimit({ max: 120, windowMs: HOUR_MS });
+const tourEventRateLimit = createDemoRateLimit({ max: 240, windowMs: HOUR_MS });
 const SAMPLE_FILENAME = "sample-swim-club.csv";
 const SAMPLE_FILE_PATH = join(process.cwd(), "assets", "samples", SAMPLE_FILENAME);
 const upload = multer({
@@ -129,6 +152,14 @@ const receiveDemoFile: RequestHandler = (req, res, next) => {
 
     next();
   });
+};
+
+const requirePublicUpload: RequestHandler = (req, _res, next) => {
+  if (process.env.PUBLIC_UPLOAD_ENABLED !== "true") {
+    next(new HttpError(404, "NOT_FOUND", `Route ${req.method} ${req.originalUrl} not found`));
+    return;
+  }
+  next();
 };
 
 const persistFailedJob = async (input: {
@@ -256,6 +287,28 @@ demoRouter.get("/capabilities", (_req, res) => {
   res.json({ fullAdmin: false });
 });
 
+demoRouter.post("/:clubId/tour-events", tourEventRateLimit, async (req, res, next) => {
+  try {
+    const { clubId } = clubParamsSchema.parse(req.params);
+    const event = demoTourEventSchema.parse(req.body);
+    await getActiveDemoProspect(clubId, event.prospectId);
+
+    logger.info("Demo tour event", {
+      clubId,
+      sessionId: event.sessionId,
+      tour: event.tour,
+      tourVersion: event.tourVersion,
+      event: event.event,
+      stepId: event.stepId,
+      stepNumber: event.stepNumber
+    });
+
+    res.status(202).json({ accepted: true });
+  } catch (error) {
+    next(error);
+  }
+});
+
 demoRouter.get("/:clubId/overview", overviewRateLimit, async (req, res, next) => {
   try {
     const { clubId } = clubParamsSchema.parse(req.params);
@@ -378,7 +431,7 @@ demoRouter.post("/start", startRateLimit, async (req, res, next) => {
   }
 });
 
-demoRouter.post("/:clubId/preview", uploadRateLimit, receiveDemoFile, async (req, res, next) => {
+demoRouter.post("/:clubId/preview", requirePublicUpload, uploadRateLimit, receiveDemoFile, async (req, res, next) => {
   try {
     const { clubId } = clubParamsSchema.parse(req.params);
     const file = req.file;
@@ -431,7 +484,7 @@ demoRouter.post("/:clubId/preview", uploadRateLimit, receiveDemoFile, async (req
   }
 });
 
-demoRouter.post("/:clubId/upload", uploadRateLimit, receiveDemoFile, async (req, res, next) => {
+demoRouter.post("/:clubId/upload", requirePublicUpload, uploadRateLimit, receiveDemoFile, async (req, res, next) => {
   try {
     const { clubId } = clubParamsSchema.parse(req.params);
     const file = req.file;
@@ -486,6 +539,9 @@ demoRouter.post("/:clubId/sample", uploadRateLimit, async (req, res, next) => {
       filename: SAMPLE_FILENAME,
       detectedFormat: "csv"
     });
+    if (outcome.status === 200) {
+      await seedSampleDemoActivity(prisma, clubId);
+    }
     res.status(outcome.status).json({ ...outcome.body, isSample: true });
   } catch (error) {
     next(error);

@@ -27,6 +27,10 @@ import { useConnection } from "../hooks/useConnection";
 import { useMotion } from "../hooks/useMotion";
 import { useWakeLock } from "../hooks/useWakeLock";
 import { staggerChildren } from "../lib/motion";
+import {
+  DEMO_MEMBER_SEARCH_REQUEST_EVENT,
+  type DemoMemberSearchRequestDetail
+} from "../lib/tourEvents";
 import { cn } from "../lib/utils";
 
 export const Dashboard = () => {
@@ -34,6 +38,7 @@ export const Dashboard = () => {
   const [search, setSearch] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [selectedPersonId, setSelectedPersonId] = useState<string | null>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
   const summaryQuery = useDashboardSummary();
   const activeQuery = useActiveCheckins();
   const recentQuery = useRecentActivity();
@@ -46,6 +51,18 @@ export const Dashboard = () => {
     const timer = window.setTimeout(() => setDebouncedSearch(search), 300);
     return () => window.clearTimeout(timer);
   }, [search]);
+
+  useEffect(() => {
+    const handleTourSearch = (event: Event): void => {
+      const { query } = (event as CustomEvent<DemoMemberSearchRequestDetail>).detail;
+      setSearch(query);
+      setDebouncedSearch(query);
+      searchInputRef.current?.focus();
+    };
+
+    window.addEventListener(DEMO_MEMBER_SEARCH_REQUEST_EVENT, handleTourSearch);
+    return () => window.removeEventListener(DEMO_MEMBER_SEARCH_REQUEST_EVENT, handleTourSearch);
+  }, []);
 
   const summary = summaryQuery.data;
   const active = activeQuery.data;
@@ -81,7 +98,7 @@ export const Dashboard = () => {
         {summary ? (
           <CapacityBanner percent={summary.capacityPercent} capacity={summary.poolCapacity} current={summary.currentlyInPool} />
         ) : null}
-        <Card className={cn("border-brand-border bg-brand-surface shadow-sm", panelClass)}>
+        <Card data-tour="admin-occupancy" className={cn("border-brand-border bg-brand-surface shadow-sm", panelClass)}>
           <CardContent className="grid gap-8 p-6 md:grid-cols-[1fr_320px] md:items-center">
             <div>
               <p className="text-sm font-semibold uppercase tracking-wide text-brand-primary">Currently in pool</p>
@@ -109,9 +126,10 @@ export const Dashboard = () => {
           </CardContent>
         </Card>
 
-        <div className="relative">
+        <div className="relative" data-tour="admin-member-search">
           <Search className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-slate-400" />
           <Input
+            ref={searchInputRef}
             value={search}
             onChange={(event) => setSearch(event.target.value)}
             placeholder="Search members by name or email"
@@ -150,7 +168,7 @@ export const Dashboard = () => {
         </div>
 
         <section className={cn("grid gap-6 lg:grid-cols-3 lg:items-start", panelClass)}>
-          <DashboardColumn title="Currently In Pool">
+          <DashboardColumn title="Currently In Pool" tourId="admin-live-activity">
             {activeQuery.isLoading ? (
               <SkeletonList />
             ) : active?.persons.length ? (
@@ -248,8 +266,8 @@ const AnimatedNumber = ({ value, reduced }: { value: number; reduced: boolean })
   return <span>{displayValue}</span>;
 };
 
-const DashboardColumn = ({ title, children }: { title: string; children: ReactNode }) => (
-  <Card className="border-brand-border bg-brand-surface shadow-sm">
+const DashboardColumn = ({ title, children, tourId }: { title: string; children: ReactNode; tourId?: string }) => (
+  <Card data-tour={tourId} className="border-brand-border bg-brand-surface shadow-sm">
     <CardHeader>
       <CardTitle className="text-lg text-brand-navy">{title}</CardTitle>
     </CardHeader>

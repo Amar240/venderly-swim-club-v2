@@ -50,7 +50,10 @@ export const Members = () => {
 
   return (
     <main className="mx-auto max-w-7xl space-y-6 p-4 md:p-6">
-      <div className="sticky top-14 z-30 -mx-4 border-b border-brand-border bg-brand-background/95 px-4 py-4 backdrop-blur md:-mx-6 md:px-6">
+      <div
+        className="sticky top-14 z-30 -mx-4 border-b border-brand-border bg-brand-background/95 px-4 py-4 backdrop-blur md:-mx-6 md:px-6"
+        data-tour="admin-members"
+      >
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
           <div>
             <h1 className="text-3xl font-bold tracking-tight text-brand-navy">Members</h1>

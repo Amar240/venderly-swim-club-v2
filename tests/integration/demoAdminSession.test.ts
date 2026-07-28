@@ -93,6 +93,61 @@ describe("pilot demo admin sessions", () => {
     expect(payload).toMatchObject({ clubId: club.id, demoAdmin: true });
     expect(payload.exp! * 1000).toBeLessThanOrEqual(prospect.expiresAt.getTime());
   });
+
+  it("accepts privacy-safe tour events only for the matching active prospect", async () => {
+    const first = await seedDemo("tour-event");
+    const second = await seedDemo("other-tour-event");
+    const payload = {
+      prospectId: first.prospect.id,
+      sessionId: "00000000-0000-4000-8000-000000000011",
+      tour: "public",
+      tourVersion: "1",
+      event: "tour_step_viewed",
+      stepId: "roster",
+      stepNumber: 3
+    };
+
+    await request(app)
+      .post(`/api/v1/demo/${first.club.id}/tour-events`)
+      .send(payload)
+      .expect(202, { accepted: true });
+    await request(app)
+      .post(`/api/v1/demo/${second.club.id}/tour-events`)
+      .send(payload)
+      .expect(404);
+  });
+
+  it("restores the original sample pool activity for its demo admin", async () => {
+    const demo = await seedDemo("reset");
+    await request(app).post(`/api/v1/demo/${demo.club.id}/sample`).expect(200);
+    const session = await createSession(demo.club.id, demo.prospect.id).expect(201);
+    const headers = auth(session.body.token);
+
+    await prisma.checkinEvent.deleteMany({ where: { clubId: demo.club.id } });
+    await prisma.membership.updateMany({
+      where: { clubId: demo.club.id },
+      data: { guestPassesUsed: 0 }
+    });
+
+    const reset = await request(app)
+      .post(`/api/v1/demo/${demo.club.id}/reset-activity`)
+      .set(headers)
+      .expect(200);
+
+    expect(reset.body).toMatchObject({
+      clubId: demo.club.id,
+      activeEvents: 22,
+      historicalEvents: 315,
+      guestAdmissions: 43
+    });
+    expect(await prisma.checkinEvent.count({ where: { clubId: demo.club.id } })).toBe(337);
+    expect(await prisma.checkinEvent.count({ where: { clubId: demo.club.id, isActive: true } })).toBe(22);
+    const guestUsage = await prisma.membership.aggregate({
+      where: { clubId: demo.club.id },
+      _sum: { guestPassesUsed: true }
+    });
+    expect(guestUsage._sum.guestPassesUsed).toBe(43);
+  });
 });
 
 describe("pilot demo club isolation", () => {

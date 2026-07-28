@@ -878,6 +878,122 @@
   margin-bottom: 12px;
 }
 
+.vld .vld-pricing-section {
+  background: linear-gradient(180deg, transparent, rgb(16 41 65 / 0.35), transparent);
+}
+
+.vld .vld-pricing-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: stretch;
+  gap: 20px;
+  max-width: 860px;
+  margin: 0 auto;
+}
+
+.vld .vld-pricing-card {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex-direction: column;
+  min-width: 0;
+  height: 100%;
+  padding: 32px 28px;
+  border: 1px solid var(--vld-line);
+  border-radius: 18px;
+  background: linear-gradient(165deg, rgb(16 41 65 / 0.6), rgb(11 30 48 / 0.45));
+  text-align: center;
+  transition: transform 0.25s ease, border-color 0.25s ease;
+}
+
+.vld .vld-pricing-card:hover {
+  border-color: rgb(62 224 255 / 0.34);
+  transform: translateY(-4px);
+}
+
+.vld .vld-pricing-card-best {
+  border-color: rgb(31 208 214 / 0.5);
+  background: rgb(31 208 214 / 0.07);
+}
+
+.vld .vld-pricing-best {
+  position: absolute;
+  top: -13px;
+  left: 50%;
+  padding: 5px 15px;
+  border-radius: 999px;
+  color: #04222a;
+  background: linear-gradient(103deg, var(--vld-aqua), var(--vld-cyan));
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+  transform: translateX(-50%);
+}
+
+.vld .vld-pricing-term {
+  margin-bottom: 14px;
+  color: var(--vld-muted);
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.vld .vld-pricing-price {
+  font-family: "Space Grotesk", Inter, sans-serif;
+  font-size: 48px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.vld .vld-pricing-period {
+  margin-top: 6px;
+  color: var(--vld-muted);
+  font-size: 15px;
+}
+
+.vld .vld-pricing-trial {
+  display: inline-block;
+  padding: 6px 14px;
+  margin: 16px 0 20px;
+  border: 1px solid rgb(31 208 214 / 0.24);
+  border-radius: 999px;
+  color: var(--vld-aqua);
+  background: rgb(31 208 214 / 0.1);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.vld .vld-pricing-card .vld-button {
+  justify-content: center;
+  width: 100%;
+}
+
+.vld .vld-pricing-card > p {
+  min-height: 20px;
+  margin-top: 16px;
+  color: var(--vld-muted);
+  font-size: 13.5px;
+}
+
+.vld .vld-pricing-foot {
+  margin-top: 30px;
+  color: var(--vld-muted);
+  font-size: 15px;
+  text-align: center;
+}
+
+.vld .vld-pricing-foot a,
+.vld .vld-final-trust a {
+  color: var(--vld-aqua);
+  font-weight: 600;
+}
+
+.vld .vld-final-trust {
+  justify-content: center;
+  margin-top: 22px;
+}
+
 .vld .vld-stats-section {
   padding-block: 88px;
 }
@@ -1072,7 +1188,7 @@
   font-family: inherit;
 }
 
-.vld .vld-upload-card h1,
+.vld .vld-start-card h1,
 .vld .vld-state-card h1 {
   margin: 24px 0 12px;
   overflow-wrap: anywhere;
@@ -1335,7 +1451,7 @@
   color: var(--vld-cyan);
 }
 
-.vld .vld-upload-card > .vld-back-link {
+.vld .vld-start-card > .vld-back-link {
   width: fit-content;
   margin: 10px auto -8px;
 }
@@ -1948,7 +2064,24 @@
 }
 
 .vld .vld-dashboard-header {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 24px;
   margin-bottom: 30px;
+}
+
+.vld .vld-dashboard-header-actions {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+.vld .vld-tour-launcher svg {
+  width: 18px;
+  height: 18px;
 }
 
 .vld .vld-dashboard-admin-error {
@@ -2306,6 +2439,95 @@
   flex: 0 0 auto;
 }
 
+.vld .vld-dashboard-cta-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 12px;
+}
+
+.vld .vld-conversion-dock {
+  position: fixed;
+  z-index: 30;
+  right: max(24px, calc((100vw - 1180px) / 2));
+  bottom: 20px;
+  left: max(24px, calc((100vw - 1180px) / 2));
+  display: flex;
+  min-height: 76px;
+  align-items: center;
+  gap: 24px;
+  padding: 12px 54px 12px 18px;
+  border: 1px solid rgb(31 208 214 / 0.34);
+  border-radius: 16px;
+  background: rgb(8 28 45 / 0.9);
+  box-shadow: 0 24px 60px -22px rgb(0 0 0 / 0.86);
+  backdrop-filter: blur(18px);
+}
+
+.vld .vld-conversion-dock-copy {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.vld .vld-conversion-dock-copy span {
+  color: var(--vld-text);
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.vld .vld-conversion-dock-copy small {
+  color: var(--vld-muted);
+  font-size: 12.5px;
+}
+
+.vld .vld-conversion-dock-actions {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 10px;
+}
+
+.vld .vld-conversion-dock .vld-button {
+  min-height: 46px;
+  padding: 0 18px;
+  font-size: 13.5px;
+}
+
+.vld .vld-conversion-dock-dismiss {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: inline-flex;
+  width: 36px;
+  height: 36px;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 8px;
+  color: var(--vld-muted);
+  background: transparent;
+  cursor: pointer;
+  transition: color 180ms ease, background-color 180ms ease;
+}
+
+.vld .vld-conversion-dock-dismiss:hover {
+  color: var(--vld-text);
+  background: rgb(255 255 255 / 0.07);
+}
+
+.vld .vld-conversion-dock-dismiss:focus-visible {
+  outline: 2px solid var(--vld-aqua);
+  outline-offset: 2px;
+}
+
+.vld .vld-conversion-dock-dismiss svg {
+  width: 18px;
+  height: 18px;
+}
+
 @media (max-width: 1000px) {
   .vld .vld-hero h1 {
     font-size: 52px;
@@ -2332,6 +2554,10 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
+  .vld .vld-pricing-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
   .vld .vld-footer-inner {
     align-items: flex-start;
     flex-direction: column;
@@ -2344,6 +2570,21 @@
   .vld .vld-dashboard-cta {
     align-items: flex-start;
     flex-direction: column;
+  }
+
+  .vld .vld-dashboard-header {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .vld .vld-dashboard-header-actions {
+    justify-content: flex-start;
+    width: 100%;
+  }
+
+  .vld .vld-dashboard-cta-actions {
+    justify-content: flex-start;
+    width: 100%;
   }
 
   .vld .vld-understood-grid {
@@ -2500,6 +2741,10 @@
     font-size: 38px;
   }
 
+  .vld .vld-dashboard-header-actions .vld-button {
+    flex: 1 1 220px;
+  }
+
   .vld .vld-roster-heading,
   .vld .vld-tier-breakdown {
     align-items: stretch;
@@ -2520,6 +2765,28 @@
 
   .vld .vld-dashboard-cta .vld-button {
     width: 100%;
+  }
+
+  .vld .vld-dashboard-cta-actions {
+    width: 100%;
+  }
+
+  .vld .vld-conversion-dock {
+    right: 16px;
+    bottom: 12px;
+    left: 16px;
+    align-items: stretch;
+    gap: 10px;
+    padding: 14px 48px 14px 14px;
+  }
+
+  .vld .vld-conversion-dock-copy small {
+    display: none;
+  }
+
+  .vld .vld-conversion-dock-actions {
+    flex: 1;
+    justify-content: flex-end;
   }
 }
 
@@ -2578,6 +2845,25 @@
   .vld .vld-demo-card h1 {
     font-size: 34px;
   }
+
+  .vld .vld-conversion-dock {
+    flex-direction: column;
+  }
+
+  .vld .vld-conversion-dock-copy {
+    padding-right: 24px;
+  }
+
+  .vld .vld-conversion-dock-actions {
+    display: grid;
+    width: 100%;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .vld .vld-conversion-dock .vld-button {
+    width: 100%;
+    padding-inline: 10px;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -2615,6 +2901,10 @@
 
   .vld .vld-overview-state > .vld-spin-icon {
     animation: none;
+  }
+
+  .vld .vld-conversion-dock {
+    scroll-behavior: auto;
   }
 }
 

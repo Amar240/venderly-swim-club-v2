@@ -45,6 +45,13 @@ import { getTestApp } from "../helpers/app";
 import { resetDb } from "../helpers/reset";
 import { cleanupExpiredDemos } from "../../src/lib/demoCleanup";
 import { SCALAR_TARGET_FIELDS } from "../../src/ingestion/synonyms";
+import {
+  SAMPLE_ACTIVE_EVENTS,
+  SAMPLE_GUEST_ADMISSIONS,
+  SAMPLE_HISTORICAL_EVENTS,
+  SAMPLE_POOL_CAPACITY
+} from "../../src/lib/sampleDemoActivity";
+import { loginToken, seedStaff } from "../helpers/seed";
 
 const fixturePath = join(process.cwd(), "tests", "fixtures", "ingestion", "base_wedgewood_wide.csv");
 const samplePath = join(process.cwd(), "assets", "samples", "sample-swim-club.csv");
@@ -430,6 +437,91 @@ describe("demo ingestion (integration)", () => {
       rowCount: 45,
       status: "loaded"
     });
+
+    const club = await prisma.club.findUniqueOrThrow({
+      where: { id: start.body.demoClubId },
+      select: { maxCapacity: true }
+    });
+    expect(club.maxCapacity).toBe(SAMPLE_POOL_CAPACITY);
+
+    const events = await prisma.checkinEvent.findMany({
+      where: { clubId: start.body.demoClubId },
+      select: {
+        membershipId: true,
+        numGuests: true,
+        source: true,
+        staffId: true,
+        isActive: true,
+        checkedInAt: true,
+        signedOutAt: true
+      }
+    });
+    expect(events).toHaveLength(SAMPLE_ACTIVE_EVENTS + SAMPLE_HISTORICAL_EVENTS);
+    expect(events.filter((event) => event.isActive)).toHaveLength(SAMPLE_ACTIVE_EVENTS);
+    expect(events.filter((event) => !event.isActive)).toHaveLength(SAMPLE_HISTORICAL_EVENTS);
+    expect(events.reduce((total, event) => total + event.numGuests, 0)).toBe(SAMPLE_GUEST_ADMISSIONS);
+    expect(events.every((event) => event.source === "qr_form" && event.staffId === null)).toBe(true);
+
+    const memberships = await prisma.membership.findMany({
+      where: { clubId: start.body.demoClubId },
+      select: { id: true, guestPassesTotal: true, guestPassesUsed: true }
+    });
+    for (const membership of memberships) {
+      const eventGuests = events
+        .filter((event) => event.membershipId === membership.id)
+        .reduce((total, event) => total + event.numGuests, 0);
+      expect(membership.guestPassesUsed).toBe(eventGuests);
+      expect(membership.guestPassesUsed).toBeLessThanOrEqual(membership.guestPassesTotal);
+    }
+
+    const staff = await seedStaff({
+      clubId: start.body.demoClubId,
+      role: "ADMIN",
+      email: "sample-admin@example.com"
+    });
+    const token = loginToken(staff);
+    const summary = await request(app)
+      .get("/api/v1/dashboard/summary")
+      .set("Authorization", `Bearer ${token}`)
+      .expect(200);
+    expect(summary.body.currentlyInPool).toBe(25);
+
+    const recent = await request(app)
+      .get("/api/v1/dashboard/recent?limit=10")
+      .set("Authorization", `Bearer ${token}`)
+      .expect(200);
+    expect(recent.body.events.length).toBeGreaterThan(0);
+
+    const reports = await request(app)
+      .get("/api/v1/reports/summary?range=month")
+      .set("Authorization", `Bearer ${token}`)
+      .expect(200);
+    expect(reports.body.kpis.totalVisits.value).toBeGreaterThan(300);
+  });
+
+  it("hides public preview and upload before multipart parsing when disabled", async () => {
+    const app = await getTestApp();
+    const start = await startDemo();
+    const previous = process.env.PUBLIC_UPLOAD_ENABLED;
+    process.env.PUBLIC_UPLOAD_ENABLED = "false";
+
+    try {
+      const preview = await request(app)
+        .post(`/api/v1/demo/${start.body.demoClubId}/preview`)
+        .set("Content-Type", "multipart/form-data; boundary=broken")
+        .send("not multipart");
+      const upload = await request(app)
+        .post(`/api/v1/demo/${start.body.demoClubId}/upload`)
+        .set("Content-Type", "multipart/form-data; boundary=broken")
+        .send("not multipart");
+
+      expect(preview.status).toBe(404);
+      expect(preview.body.error.code).toBe("NOT_FOUND");
+      expect(upload.status).toBe(404);
+      expect(upload.body.error.code).toBe("NOT_FOUND");
+    } finally {
+      process.env.PUBLIC_UPLOAD_ENABLED = previous;
+    }
   });
 
   it("does not expose a non-demo club through the public overview", async () => {
@@ -496,17 +588,16 @@ describe("demo ingestion (integration)", () => {
     expect(await prisma.club.findUnique({ where: { id: active.body.demoClubId } })).not.toBeNull();
   });
 
-  it("requires upload authorization before creating a demo", async () => {
+  it("creates a demo without an upload authorization field", async () => {
     const app = await getTestApp();
     const response = await request(app).post("/api/v1/demo/start").send({
       clubName: "Demo Swim Club",
       contactName: "Demo Owner",
-      email: "owner@example.com",
-      authorized: false
+      email: "owner@example.com"
     });
 
-    expect(response.status).toBe(400);
-    expect(await prisma.club.count()).toBe(0);
+    expect(response.status).toBe(201);
+    expect(await prisma.club.count()).toBe(1);
   });
 
   it("persists a failed job for an Apple Numbers ingestion attempt", async () => {

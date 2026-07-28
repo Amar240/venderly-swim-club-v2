@@ -268,7 +268,7 @@ export const Reports = () => {
 
   return (
     <main className="mx-auto max-w-6xl space-y-6 p-4 md:p-6">
-      <header className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+      <header className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between" data-tour="admin-reports">
         <div>
           <h1 className="text-3xl font-bold text-brand-navy">Reports</h1>
           <p className="mt-1 text-sm text-slate-500">{relativeGeneratedAt(summary.generatedAt)}</p>

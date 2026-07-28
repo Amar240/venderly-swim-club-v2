@@ -5,8 +5,6 @@ import {
   ClipboardList,
   ContactRound,
   CreditCard,
-  FileUp,
-  LayoutDashboard,
   LockKeyhole,
   Rocket,
   ScanLine,
@@ -16,6 +14,7 @@ import {
   Sparkles,
   Ticket,
   Users,
+  Waves,
   X,
   Zap,
   type LucideIcon
@@ -24,9 +23,8 @@ import { m, useReducedMotion } from "framer-motion";
 import { useEffect, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { SplashBrand } from "../components/SplashBrand";
+import { BOOKING_URL, MONTHLY_TRIAL_URL, YEARLY_TRIAL_URL } from "../lib/marketingLinks";
 import "./landing.css";
-
-const BOOKING_URL = "https://secure.venderly.us/widget/booking/GhQmK64lJqAj3TBFaMq9";
 
 type RevealProps = {
   children: ReactNode;
@@ -42,24 +40,24 @@ type MarketingCard = {
 
 const steps: MarketingCard[] = [
   {
-    icon: FileUp,
-    title: "Upload your member file",
-    description: "Drop in the list you already keep, CSV or Excel. Any column layout, however messy it looks."
+    icon: Waves,
+    title: "See a live club",
+    description: "Tell us your club name and we open a working dashboard, built and named for your club. Nothing to prepare."
   },
   {
-    icon: Sparkles,
-    title: "It reads your columns",
-    description: "Splash Manager works out which column is which automatically, so you never have to reformat your spreadsheet first."
-  },
-  {
-    icon: LayoutDashboard,
-    title: "See your club, built",
-    description: "Browse your real memberships, families, and guest passes in a live dashboard made from your own file."
+    icon: Check,
+    title: "Try the real thing",
+    description: "Check members in, use guest passes, browse families and reports, exactly as your gate staff would on a busy Saturday."
   },
   {
     icon: Rocket,
-    title: "Make it real",
-    description: "Like what you see? Book a walkthrough and we will get your club set up on Splash Manager for the season."
+    title: "Start your free trial",
+    description: "Thirty days, no commitment, monthly or yearly. Activate your account whenever you have seen enough."
+  },
+  {
+    icon: Sparkles,
+    title: "We bring your members over",
+    description: "Send the member list you already keep, however messy. Our AI maps it into your club in minutes, not a two week setup project."
   }
 ];
 
@@ -230,7 +228,7 @@ export const Landing = () => {
           <div className="vld-nav-links">
             <a href="#how">How it works</a>
             <a href="#features">Platform</a>
-            <a href="#who">Who it's for</a>
+            <a href="#pricing">Pricing</a>
           </div>
           <div className="vld-nav-actions">
             <a
@@ -239,11 +237,11 @@ export const Landing = () => {
               target="_blank"
               rel="noopener noreferrer"
             >
-              Book a demo
+              Schedule your demo
             </a>
-            <Link className="vld-button vld-button-primary" to="/demo">
-              See your club live <span aria-hidden="true">→</span>
-            </Link>
+            <a className="vld-button vld-button-primary" href="#pricing">
+              Start your free trial <span aria-hidden="true">→</span>
+            </a>
           </div>
         </div>
       </nav>
@@ -259,26 +257,21 @@ export const Landing = () => {
               <span className="vld-gradient-text">In two minutes, not two weeks.</span>
             </h1>
             <p className="vld-lede">
-              Upload the member spreadsheet you already have. Splash Manager reads it and builds your club automatically,
-              so you are looking at <b>your own members, families, and guest passes</b> in minutes. No setup project. No
-              waiting for the season to start.
+              Tell us your club name and open a working dashboard right now, with{" "}
+              <b>check-ins, family memberships, and guest passes</b> already running. When you are ready to go live,
+              we bring your existing member list across for you.
             </p>
             <div className="vld-cta-row">
               <Link className="vld-button vld-button-primary" to="/demo">
-                See your club live <span aria-hidden="true">→</span>
+                See a live club <span aria-hidden="true">→</span>
               </Link>
-              <a
-                className="vld-button vld-button-ghost"
-                href={BOOKING_URL}
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                Book a demo
+              <a className="vld-button vld-button-ghost" href="#pricing">
+                Start your free trial
               </a>
             </div>
             <div className="vld-microtrust">
               <span className="vld-status-dot" aria-hidden="true" />
-              Try it with the member file you already have. No account needed.
+              No file to prepare. No account. About two minutes.
             </div>
           </div>
           <DashboardMock />
@@ -323,9 +316,12 @@ export const Landing = () => {
         <section className="vld-section" id="how">
           <div className="vld-wrap">
             <Reveal className="vld-section-title">
-              <div className="vld-kicker">See it in two minutes</div>
-              <h2>From your spreadsheet to your live club</h2>
-              <p>Other tools take one to two weeks and a setup team. Splash Manager shows you your own club, today.</p>
+              <div className="vld-kicker">How it works</div>
+              <h2>From curious to open for the season</h2>
+              <p>
+                Most systems need a one to two week setup project before you see anything at all. Splash Manager shows
+                you a working club right now.
+              </p>
             </Reveal>
             <div className="vld-steps">
               {steps.map((step, index) => {
@@ -454,33 +450,87 @@ export const Landing = () => {
           </div>
         </section>
 
-        <section className="vld-final" id="demo">
+        <section className="vld-section vld-pricing-section" id="pricing">
+          <div className="vld-wrap">
+            <Reveal className="vld-section-title">
+              <div className="vld-kicker">Pricing</div>
+              <h2>Try Splash Manager today</h2>
+              <p>
+                You are one step away from streamlining your operations. Pick your plan to activate your account,
+                with no commitment during your 30-day free trial.
+              </p>
+            </Reveal>
+            <div className="vld-pricing-grid">
+              <Reveal className="vld-pricing-card">
+                <div className="vld-pricing-term">Monthly</div>
+                <div className="vld-pricing-price">$75</div>
+                <div className="vld-pricing-period">per month</div>
+                <span className="vld-pricing-trial">30-day free trial</span>
+                <a
+                  className="vld-button vld-button-ghost"
+                  href={MONTHLY_TRIAL_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  Start monthly plan
+                </a>
+                <p>Cancel any time during your trial.</p>
+              </Reveal>
+              <Reveal className="vld-pricing-card vld-pricing-card-best" delay={0.07}>
+                <span className="vld-pricing-best">Best value</span>
+                <div className="vld-pricing-term">Yearly</div>
+                <div className="vld-pricing-price">$750</div>
+                <div className="vld-pricing-period">per year</div>
+                <span className="vld-pricing-trial">30-day free trial</span>
+                <a
+                  className="vld-button vld-button-primary"
+                  href={YEARLY_TRIAL_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  Start yearly plan
+                </a>
+                <p>Twelve months of access for the cost of ten.</p>
+              </Reveal>
+            </div>
+            <Reveal className="vld-pricing-foot">
+              Want to see it with your own setup first?{" "}
+              <a href={BOOKING_URL} target="_blank" rel="noopener noreferrer">Schedule your demo</a>
+            </Reveal>
+          </div>
+        </section>
+
+        <section className="vld-final" id="get-started">
           <WaterMotion subtle />
           <div className="vld-wrap vld-final-inner">
             <Reveal>
               <div className="vld-eyebrow vld-final-eyebrow">Get out of the spreadsheet</div>
             </Reveal>
             <Reveal delay={0.07}>
-              <h2>See your own club running in minutes</h2>
+              <h2>Ready to run the season from one place?</h2>
             </Reveal>
             <Reveal delay={0.14}>
               <p>
-                Bring the member file you already have and watch your club get built in front of you. Or book a
-                walkthrough and we will map your exact setup.
+                Open a live club in about two minutes, or start your 30-day free trial. No commitment either way,
+                and we bring your member list across when you are ready.
               </p>
             </Reveal>
             <Reveal className="vld-cta-row vld-final-actions" delay={0.21}>
-              <Link className="vld-button vld-button-primary" to="/demo">
-                See your club live <span aria-hidden="true">→</span>
-              </Link>
+              <a className="vld-button vld-button-primary" href="#pricing">
+                Start your free trial <span aria-hidden="true">→</span>
+              </a>
               <a
                 className="vld-button vld-button-ghost"
                 href={BOOKING_URL}
                 target="_blank"
                 rel="noopener noreferrer"
               >
-                Book a demo
+                Schedule your demo
               </a>
+            </Reveal>
+            <Reveal className="vld-microtrust vld-final-trust" delay={0.28}>
+              <span className="vld-status-dot" aria-hidden="true" />
+              Or <Link to="/demo">see a live club first</Link>, no account needed.
             </Reveal>
           </div>
         </section>

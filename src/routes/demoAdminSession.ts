@@ -3,14 +3,17 @@ import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { getActiveDemoProspect } from "../lib/demoAccess";
 import { prisma } from "../lib/prisma";
+import { resetSampleDemoActivity } from "../lib/sampleDemoActivity";
 import { generateUniqueStaffPin } from "../lib/staffPins";
 import { signStaffToken } from "../lib/staffTokens";
 import { HttpError } from "../middleware/errorHandler";
 import { createDemoRateLimit } from "../middleware/demoRateLimit";
+import { jwtAuth, type StaffResponse } from "../middleware/jwtAuth";
 
 const paramsSchema = z.object({ clubId: z.string().uuid() });
 const bodySchema = z.object({ prospectId: z.string().uuid() });
 const sessionRateLimit = createDemoRateLimit({ max: 20, windowMs: 60 * 60 * 1000 });
+const resetRateLimit = createDemoRateLimit({ max: 10, windowMs: 60 * 60 * 1000 });
 
 const splitEmail = (email: string): { local: string; domain: string } => {
   const separator = email.lastIndexOf("@");
@@ -35,6 +38,27 @@ export const demoAdminSessionRouter = Router();
 
 demoAdminSessionRouter.get("/capabilities", (_req, res) => {
   res.json({ fullAdmin: true });
+});
+
+demoAdminSessionRouter.post("/:clubId/reset-activity", resetRateLimit, jwtAuth, async (req, res, next) => {
+  try {
+    const { clubId } = paramsSchema.parse(req.params);
+    const staff = (res as StaffResponse).locals.staff;
+    if (!staff.demoAdmin || staff.clubId !== clubId) {
+      throw new HttpError(404, "DEMO_NOT_FOUND", "Demo club was not found or has expired");
+    }
+
+    await getActiveDemoProspect(clubId);
+    const plan = await resetSampleDemoActivity(prisma, clubId);
+    res.json({
+      clubId,
+      activeEvents: plan.activeEvents,
+      historicalEvents: plan.historicalEvents,
+      guestAdmissions: plan.guestAdmissions
+    });
+  } catch (error) {
+    next(error);
+  }
 });
 
 demoAdminSessionRouter.post("/:clubId/admin-session", sessionRateLimit, async (req, res, next) => {

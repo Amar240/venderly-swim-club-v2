@@ -4,6 +4,7 @@ import { lazy, Suspense, type ReactNode, useEffect, useRef, useState } from "rea
 import { BrowserRouter, Navigate, Outlet, Route, Routes } from "react-router-dom";
 import { Toaster } from "sonner";
 import { TopBar } from "./components/TopBar";
+import { DemoAdminTourProvider } from "./components/DemoAdminTour";
 import { Card, CardContent } from "./components/ui/card";
 import { Skeleton } from "./components/ui/skeleton";
 import { AuthProvider, useAuth } from "./hooks/useAuth";
@@ -58,10 +59,12 @@ const RootRedirect = () => {
 };
 
 const StaffLayout = () => (
-  <div className="min-h-screen bg-brand-background">
-    <TopBar />
-    <Outlet />
-  </div>
+  <DemoAdminTourProvider>
+    <div className="min-h-screen bg-brand-background">
+      <TopBar />
+      <Outlet />
+    </div>
+  </DemoAdminTourProvider>
 );
 
 const AdminRootRedirect = () => {

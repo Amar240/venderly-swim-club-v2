@@ -540,7 +540,13 @@ const HouseholdSheetBody = ({ member, clickedPersonId }: { member: MemberDetail;
                       Sign Out
                     </Button>
                   ) : (
-                    <Button type="button" disabled={isBusy} onClick={() => checkIn(person)} className="shrink-0 bg-brand-primary hover:bg-brand-primaryHover">
+                    <Button
+                      type="button"
+                      data-tour="admin-checkin-button"
+                      disabled={isBusy}
+                      onClick={() => checkIn(person)}
+                      className="shrink-0 bg-brand-primary hover:bg-brand-primaryHover"
+                    >
                       {manualCheckin.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
                       Check In
                     </Button>
