@@ -9,6 +9,7 @@ import {
   assertActivePinAvailable,
   hashStaffPin
 } from "../lib/staffPins";
+import { SUPER_ADMIN_EMAIL } from "../lib/superAdmin";
 
 export { findActivePinConflict } from "../lib/staffPins";
 
@@ -165,7 +166,8 @@ const activeAdminCount = (clubId: string): Promise<number> =>
     where: {
       clubId,
       role: "ADMIN",
-      isActive: true
+      isActive: true,
+      email: { not: SUPER_ADMIN_EMAIL }
     }
   });
 
@@ -174,7 +176,7 @@ export const listStaff: RequestHandler = async (_req, res, next) => {
     const staffResponse = res as StaffResponse;
     const clubId = staffResponse.locals.staff.clubId;
     const staff = await prisma.staff.findMany({
-      where: { clubId },
+      where: { clubId, email: { not: SUPER_ADMIN_EMAIL } },
       orderBy: { name: "asc" },
       select: {
         id: true,
