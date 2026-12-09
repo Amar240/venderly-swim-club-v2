@@ -6,6 +6,7 @@ import { prisma } from "../lib/prisma";
 import { getDayBounds, getNewYorkTodayBounds } from "../lib/timezone";
 import { HttpError } from "../middleware/errorHandler";
 import type { StaffResponse } from "../middleware/jwtAuth";
+import { SUPER_ADMIN_EMAIL } from "../lib/superAdmin";
 
 const createStaffSchema = z.object({
   name: z.string().trim().min(1).max(80),
@@ -202,7 +203,8 @@ const activeAdminCount = (clubId: string): Promise<number> =>
     where: {
       clubId,
       role: "ADMIN",
-      isActive: true
+      isActive: true,
+      email: { not: SUPER_ADMIN_EMAIL }
     }
   });
 
@@ -211,7 +213,7 @@ export const listStaff: RequestHandler = async (_req, res, next) => {
     const staffResponse = res as StaffResponse;
     const clubId = staffResponse.locals.staff.clubId;
     const staff = await prisma.staff.findMany({
-      where: { clubId },
+      where: { clubId, email: { not: SUPER_ADMIN_EMAIL } },
       orderBy: { name: "asc" },
       select: {
         id: true,
