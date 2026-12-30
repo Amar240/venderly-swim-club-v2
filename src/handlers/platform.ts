@@ -1,0 +1,278 @@
+import { randomBytes } from "node:crypto";
+import type { RequestHandler } from "express";
+import { Prisma } from "@prisma/client";
+import bcrypt from "bcrypt";
+import { z } from "zod";
+import { sendAdminInvite } from "../lib/adminInvite";
+import { prisma } from "../lib/prisma";
+import { HttpError } from "../middleware/errorHandler";
+import type { StaffResponse } from "../middleware/jwtAuth";
+
+const RESEND_ACTION = "club.admin_invite_resend";
+const MAX_RESENDS_PER_WINDOW = 3;
+const RESEND_WINDOW_MS = 60 * 60 * 1000;
+
+const nameSchema = (label: string) =>
+  z
+    .string()
+    .trim()
+    .min(2, `${label} must be at least 2 characters`)
+    .max(100, `${label} must be at most 100 characters`)
+    .regex(/^\P{Cc}*$/u, `${label} must be a single line of text`);
+
+export const inviteAdminSchema = z.object({
+  adminName: nameSchema("Admin name"),
+  adminEmail: z.string().trim().toLowerCase().email("Enter a valid admin email address")
+});
+
+export const createClubSchema = inviteAdminSchema.extend({
+  name: nameSchema("Club name"),
+  slug: z
+    .string()
+    .min(3, "Slug must be at least 3 characters")
+    .max(50, "Slug must be at most 50 characters")
+    .regex(/^[a-z0-9-]+$/, "Slug can only use lowercase letters, digits and hyphens"),
+  ghlLocationId: z.string().trim().min(1, "GHL location ID cannot be blank").optional(),
+  maxCapacity: z
+    .number()
+    .int("Capacity must be a whole number")
+    .min(1, "Capacity must be at least 1")
+    .max(5000, "Capacity must be at most 5000")
+    .optional()
+});
+
+const clubParamsSchema = z.object({ id: z.string().min(1) });
+const clubAdminParamsSchema = clubParamsSchema.extend({ staffId: z.string().min(1) });
+
+const adminSelect = { id: true, name: true, email: true } satisfies Prisma.StaffSelect;
+
+const toConflictError = (error: unknown): unknown => {
+  if (!(error instanceof Prisma.PrismaClientKnownRequestError) || error.code !== "P2002") {
+    return error;
+  }
+
+  const target = String(error.meta?.target ?? "");
+  if (target.includes("slug")) {
+    return new HttpError(409, "CLUB_SLUG_TAKEN", "Another club already uses this slug. Choose a different one.");
+  }
+  if (target.includes("ghl")) {
+    return new HttpError(
+      409,
+      "GHL_LOCATION_TAKEN",
+      "Another club already uses this GHL location ID. Check the ID and try again."
+    );
+  }
+  if (target.includes("email")) {
+    return new HttpError(
+      409,
+      "STAFF_EMAIL_TAKEN",
+      "A staff member already uses this email address. Use a different one."
+    );
+  }
+  return error;
+};
+
+const createClubAdmin = (
+  tx: Prisma.TransactionClient,
+  input: { clubId: string; name: string; email: string; passwordHash: string }
+) =>
+  tx.staff.create({
+    data: { ...input, role: "ADMIN", isPlatformAdmin: false },
+    select: adminSelect
+  });
+
+// Legacy PIN column: hashing 32 random bytes means no PIN can ever match for this admin.
+const createUnusablePinHash = (): Promise<string> => bcrypt.hash(randomBytes(32).toString("base64"), 10);
+
+const getInviterName = async (tx: Prisma.TransactionClient, id: string): Promise<string> =>
+  (await tx.staff.findUniqueOrThrow({ where: { id }, select: { name: true } })).name;
+
+export const listClubs: RequestHandler = async (_req, res, next) => {
+  try {
+    const demoProspects = await prisma.prospect.findMany({
+      where: { clubId: { not: null } },
+      select: { clubId: true }
+    });
+    const demoClubIds = demoProspects.flatMap(({ clubId }) => (clubId ? [clubId] : []));
+    const clubs = await prisma.club.findMany({
+      where: { id: { notIn: demoClubIds } },
+      orderBy: { createdAt: "desc" },
+      select: {
+        id: true,
+        name: true,
+        slug: true,
+        isActive: true,
+        createdAt: true,
+        _count: { select: { staff: true, memberships: true } }
+      }
+    });
+
+    res.json({
+      status: "ok",
+      data: {
+        clubs: clubs.map(({ _count, ...club }) => ({
+          ...club,
+          staffCount: _count.staff,
+          membershipCount: _count.memberships
+        }))
+      }
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const createClub: RequestHandler = async (req, res, next) => {
+  try {
+    const actorStaffId = (res as StaffResponse).locals.staff.id;
+    const input = createClubSchema.parse(req.body);
+    const passwordHash = await createUnusablePinHash();
+
+    const { club, admin, inviterName } = await prisma.$transaction(async (tx) => {
+      const club = await tx.club.create({
+        data: {
+          name: input.name,
+          slug: input.slug,
+          ghlLocationId: input.ghlLocationId,
+          maxCapacity: input.maxCapacity
+        },
+        select: {
+          id: true,
+          name: true,
+          slug: true,
+          ghlLocationId: true,
+          maxCapacity: true,
+          isActive: true,
+          createdAt: true
+        }
+      });
+      const admin = await createClubAdmin(tx, {
+        clubId: club.id,
+        name: input.adminName,
+        email: input.adminEmail,
+        passwordHash
+      });
+      await tx.platformAuditLog.create({
+        data: {
+          actorStaffId,
+          action: "club.create",
+          targetType: "club",
+          targetId: club.id,
+          metadata: { slug: club.slug, adminEmail: admin.email }
+        }
+      });
+      return { club, admin, inviterName: await getInviterName(tx, actorStaffId) };
+    });
+
+    const inviteSent = await sendAdminInvite({
+      staffId: admin.id,
+      adminName: admin.name,
+      adminEmail: admin.email,
+      clubName: club.name,
+      inviterName
+    });
+
+    res.status(201).json({ status: "ok", data: { club, admin, inviteSent } });
+  } catch (error) {
+    next(toConflictError(error));
+  }
+};
+
+export const inviteClubAdmin: RequestHandler = async (req, res, next) => {
+  try {
+    const actorStaffId = (res as StaffResponse).locals.staff.id;
+    const { id: clubId } = clubParamsSchema.parse(req.params);
+    const input = inviteAdminSchema.parse(req.body);
+    const passwordHash = await createUnusablePinHash();
+
+    const { club, admin, inviterName } = await prisma.$transaction(async (tx) => {
+      const club = await tx.club.findUnique({ where: { id: clubId }, select: { name: true, slug: true } });
+      if (!club) throw new HttpError(404, "CLUB_NOT_FOUND", "Club was not found");
+
+      const admin = await createClubAdmin(tx, {
+        clubId,
+        name: input.adminName,
+        email: input.adminEmail,
+        passwordHash
+      });
+      await tx.platformAuditLog.create({
+        data: {
+          actorStaffId,
+          action: "club.admin_invite",
+          targetType: "club",
+          targetId: clubId,
+          metadata: { slug: club.slug, adminEmail: admin.email }
+        }
+      });
+      return { club, admin, inviterName: await getInviterName(tx, actorStaffId) };
+    });
+
+    const inviteSent = await sendAdminInvite({
+      staffId: admin.id,
+      adminName: admin.name,
+      adminEmail: admin.email,
+      clubName: club.name,
+      inviterName
+    });
+
+    res.status(201).json({ status: "ok", data: { admin, inviteSent } });
+  } catch (error) {
+    next(toConflictError(error));
+  }
+};
+
+export const resendAdminInvite: RequestHandler = async (req, res, next) => {
+  try {
+    const actorStaffId = (res as StaffResponse).locals.staff.id;
+    const { id: clubId, staffId } = clubAdminParamsSchema.parse(req.params);
+
+    const { club, inviterName, ...admin } = await prisma.$transaction(async (tx) => {
+      // Lock the row so simultaneous requests cannot all pass the count below.
+      await tx.$queryRaw`SELECT id FROM staff WHERE id = ${staffId} FOR UPDATE`;
+      const admin = await tx.staff.findFirst({
+        where: { id: staffId, clubId, role: "ADMIN", isActive: true },
+        select: { ...adminSelect, club: { select: { name: true, slug: true } } }
+      });
+      if (!admin) throw new HttpError(404, "ADMIN_NOT_FOUND", "Active club admin was not found");
+
+      const recentResends = await tx.platformAuditLog.count({
+        where: {
+          action: RESEND_ACTION,
+          targetType: "staff",
+          targetId: staffId,
+          createdAt: { gt: new Date(Date.now() - RESEND_WINDOW_MS) }
+        }
+      });
+      if (recentResends >= MAX_RESENDS_PER_WINDOW) {
+        throw new HttpError(
+          429,
+          "TOO_MANY_INVITES",
+          "This invite was already resent 3 times in the last hour. Please try again later."
+        );
+      }
+
+      await tx.platformAuditLog.create({
+        data: {
+          actorStaffId,
+          action: RESEND_ACTION,
+          targetType: "staff",
+          targetId: staffId,
+          metadata: { slug: admin.club.slug, adminEmail: admin.email }
+        }
+      });
+      return { ...admin, inviterName: await getInviterName(tx, actorStaffId) };
+    });
+
+    const inviteSent = await sendAdminInvite({
+      staffId: admin.id,
+      adminName: admin.name,
+      adminEmail: admin.email,
+      clubName: club.name,
+      inviterName
+    });
+
+    res.json({ status: "ok", data: { admin, inviteSent } });
+  } catch (error) {
+    next(error);
+  }
+};

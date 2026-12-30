@@ -1,0 +1,242 @@
+import bcrypt from "bcrypt";
+import request from "supertest";
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const { sendMailMock } = vi.hoisted(() => ({ sendMailMock: vi.fn() }));
+
+vi.mock("../../src/lib/mailer", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../src/lib/mailer")>()),
+  sendMail: sendMailMock
+}));
+
+import { prisma } from "../../src/lib/prisma";
+import { signStaffToken } from "../../src/lib/staffTokens";
+import { getTestApp } from "../helpers/app";
+import { resetDb } from "../helpers/reset";
+import { loginToken, seedClub, seedMembership, seedStaff } from "../helpers/seed";
+
+const newClub = {
+  name: "Graylyn Crest",
+  slug: "graylyn-crest",
+  adminName: "Pat Lee",
+  adminEmail: "pat@example.com",
+  ghlLocationId: "graylyn-location",
+  maxCapacity: 250
+};
+
+describe("Platform clubs API (integration)", () => {
+  let homeClubId: string;
+  let platformAdminId: string;
+  let platformToken: string;
+  let clubAdminToken: string;
+
+  const call = async (method: "get" | "post", path: string, body?: object, token = platformToken) =>
+    request(await getTestApp())
+      [method](`/api/v1/platform${path}`)
+      .set("Authorization", `Bearer ${token}`)
+      .send(body);
+
+  const countCreated = async () => ({
+    clubs: await prisma.club.count(),
+    staff: await prisma.staff.count(),
+    auditRows: await prisma.platformAuditLog.count()
+  });
+
+  beforeEach(async () => {
+    vi.stubEnv("DASHBOARD_URL", "https://sandbox.example.com");
+    sendMailMock.mockReset();
+    await resetDb();
+    homeClubId = (await seedClub()).id;
+    const platformAdmin = await seedStaff({ clubId: homeClubId, name: "Sam Host", email: "sam@example.com", role: "ADMIN" });
+    await prisma.staff.update({ where: { id: platformAdmin.id }, data: { isPlatformAdmin: true } });
+    platformAdminId = platformAdmin.id;
+    platformToken = signStaffToken(platformAdmin, { platformAdmin: true }).token;
+    clubAdminToken = loginToken(await seedStaff({ clubId: homeClubId, email: "club@example.com", pin: "2026", role: "ADMIN" }));
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  afterAll(async () => {
+    await prisma.$disconnect();
+  });
+
+  it.each([
+    ["get", "/clubs"],
+    ["post", "/clubs"],
+    ["post", "/clubs/any/admins"],
+    ["post", "/clubs/any/admins/any/resend-invite"]
+  ] as const)("rejects a club admin on %s %s", async (method, path) => {
+    const response = await call(method, path, method === "post" ? newClub : undefined, clubAdminToken);
+
+    expect(response.status).toBe(403);
+    expect(response.body.error.code).toBe("PLATFORM_ADMIN_REQUIRED");
+  });
+
+  it("lists real clubs newest first with counts, and leaves out demo clubs", async () => {
+    await seedMembership({ clubId: homeClubId, persons: [{ firstName: "Test", lastName: "Member" }] });
+    const newest = await prisma.club.create({
+      data: { name: "Newest", slug: "newest", createdAt: new Date(Date.now() + 60_000) }
+    });
+    const demo = await prisma.club.create({ data: { name: "Demo", slug: "demo" } });
+    await prisma.prospect.create({
+      data: {
+        clubName: "Demo",
+        contactName: "Owner",
+        email: "owner@example.com",
+        clubId: demo.id,
+        expiresAt: new Date(Date.now() + 60_000)
+      }
+    });
+    // A prospect without a club must not empty the list.
+    await prisma.prospect.create({
+      data: { clubName: "None", contactName: "Owner", email: "none@example.com", expiresAt: new Date() }
+    });
+
+    const response = await call("get", "/clubs");
+
+    expect(response.status).toBe(200);
+    expect(response.body.data.clubs).toEqual([
+      expect.objectContaining({ id: newest.id, staffCount: 0, membershipCount: 0 }),
+      {
+        id: homeClubId,
+        name: "Test Club",
+        slug: "test-club",
+        isActive: true,
+        createdAt: expect.any(String),
+        staffCount: 2,
+        membershipCount: 1
+      }
+    ]);
+  });
+
+  it("creates the club, its admin and an audit row, and emails the invite", async () => {
+    const response = await call("post", "/clubs", newClub);
+
+    expect(response.status).toBe(201);
+    const { club, admin, inviteSent } = response.body.data;
+    expect(club).toMatchObject({ name: "Graylyn Crest", slug: "graylyn-crest", maxCapacity: 250, isActive: true });
+    expect(admin).toEqual({ id: expect.any(String), name: "Pat Lee", email: "pat@example.com" });
+    expect(inviteSent).toBe(true);
+
+    const savedAdmin = await prisma.staff.findUniqueOrThrow({ where: { id: admin.id } });
+    expect(savedAdmin).toMatchObject({ clubId: club.id, role: "ADMIN", isActive: true, isPlatformAdmin: false });
+    expect(JSON.stringify(response.body)).not.toContain(savedAdmin.passwordHash);
+
+    expect(await prisma.platformAuditLog.findMany()).toEqual([
+      expect.objectContaining({
+        actorStaffId: platformAdminId,
+        action: "club.create",
+        targetType: "club",
+        targetId: club.id,
+        metadata: { slug: "graylyn-crest", adminEmail: "pat@example.com" }
+      })
+    ]);
+    expect(sendMailMock).toHaveBeenCalledTimes(1);
+    expect(sendMailMock.mock.calls[0]?.[0]).toMatchObject({ to: "pat@example.com" });
+  });
+
+  it("keeps the club when the invite email fails", async () => {
+    sendMailMock.mockRejectedValue(new Error("SES is down"));
+
+    const response = await call("post", "/clubs", newClub);
+
+    expect(response.status).toBe(201);
+    expect(response.body.data.inviteSent).toBe(false);
+    expect(await prisma.club.count({ where: { slug: newClub.slug } })).toBe(1);
+  });
+
+  it.each([
+    ["CLUB_SLUG_TAKEN", { slug: "test-club" }],
+    ["STAFF_EMAIL_TAKEN", { adminEmail: "Club@Example.com" }],
+    ["GHL_LOCATION_TAKEN", { ghlLocationId: "test-location-1" }]
+  ])("returns 409 %s and creates nothing", async (code, conflict) => {
+    const before = await countCreated();
+
+    const response = await call("post", "/clubs", { ...newClub, ...conflict });
+
+    expect(response.status).toBe(409);
+    expect(response.body.error.code).toBe(code);
+    expect(await countCreated()).toEqual(before);
+    expect(sendMailMock).not.toHaveBeenCalled();
+  });
+
+  it("gives the new admin no usable PIN", async () => {
+    const created = await call("post", "/clubs", newClub);
+    const { passwordHash } = await prisma.staff.findUniqueOrThrow({ where: { id: created.body.data.admin.id } });
+    // All 10,000 PINs would take minutes to hash, so check a sample directly and through login.
+    const pins = ["0000", "1111", "1234", "4321", "5678", "9999"];
+
+    expect(await Promise.all(pins.map((pin) => bcrypt.compare(pin, passwordHash)))).not.toContain(true);
+
+    const app = await getTestApp();
+    await prisma.staff.updateMany({ where: { clubId: homeClubId }, data: { isActive: false } });
+    for (const [index, pin] of pins.entries()) {
+      const login = await request(app)
+        .post("/api/v1/auth/login")
+        .set("X-Forwarded-For", `10.4.0.${index + 1}`)
+        .send({ pin });
+      expect(login.status).toBe(401);
+    }
+  });
+
+  it("invites a second admin to an existing club and audits it", async () => {
+    const response = await call("post", `/clubs/${homeClubId}/admins`, {
+      adminName: "Second Admin",
+      adminEmail: "second@example.com"
+    });
+
+    expect(response.status).toBe(201);
+    expect(response.body.data).toMatchObject({ admin: { email: "second@example.com" }, inviteSent: true });
+    expect(await prisma.staff.findUniqueOrThrow({ where: { email: "second@example.com" } })).toMatchObject({
+      clubId: homeClubId,
+      role: "ADMIN",
+      isPlatformAdmin: false
+    });
+    expect(await prisma.platformAuditLog.count({ where: { action: "club.admin_invite", targetId: homeClubId } })).toBe(1);
+  });
+
+  it("rejects an invite to an unknown club or for a taken email", async () => {
+    const unknownClub = await call("post", "/clubs/unknown/admins", { adminName: "Pat Lee", adminEmail: "pat@example.com" });
+    expect(unknownClub.status).toBe(404);
+
+    const takenEmail = await call("post", `/clubs/${homeClubId}/admins`, {
+      adminName: "Pat Lee",
+      adminEmail: "club@example.com"
+    });
+    expect(takenEmail.status).toBe(409);
+    expect(takenEmail.body.error.code).toBe("STAFF_EMAIL_TAKEN");
+    expect(await prisma.platformAuditLog.count()).toBe(0);
+  });
+
+  it("resends at most 3 times an hour per admin, even when requests arrive together", async () => {
+    const created = await call("post", "/clubs", newClub);
+    const { club, admin } = created.body.data;
+    const resend = () => call("post", `/clubs/${club.id}/admins/${admin.id}/resend-invite`);
+    sendMailMock.mockClear();
+
+    const responses = await Promise.all([resend(), resend(), resend(), resend(), resend()]);
+
+    expect(responses.map(({ status }) => status).sort()).toEqual([200, 200, 200, 429, 429]);
+    expect(sendMailMock).toHaveBeenCalledTimes(3);
+    expect(await prisma.platformAuditLog.count({ where: { action: "club.admin_invite_resend" } })).toBe(3);
+
+    // The limit is per admin, and it clears once the hour has passed.
+    const other = await call("post", `/clubs/${club.id}/admins`, { adminName: "Other", adminEmail: "other@example.com" });
+    expect((await call("post", `/clubs/${club.id}/admins/${other.body.data.admin.id}/resend-invite`)).status).toBe(200);
+    await prisma.platformAuditLog.updateMany({ data: { createdAt: new Date(Date.now() - 61 * 60 * 1000) } });
+    expect((await resend()).status).toBe(200);
+  });
+
+  it("does not resend to an admin of a different club or an inactive admin", async () => {
+    const created = await call("post", "/clubs", newClub);
+    const { club, admin } = created.body.data;
+    sendMailMock.mockClear();
+
+    expect((await call("post", `/clubs/${homeClubId}/admins/${admin.id}/resend-invite`)).status).toBe(404);
+    await prisma.staff.update({ where: { id: admin.id }, data: { isActive: false } });
+    expect((await call("post", `/clubs/${club.id}/admins/${admin.id}/resend-invite`)).status).toBe(404);
+    expect(sendMailMock).not.toHaveBeenCalled();
+  });
+});

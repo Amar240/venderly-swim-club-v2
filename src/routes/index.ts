@@ -8,6 +8,7 @@ import { demoAdminSessionRouter } from "./demoAdminSession";
 import { dashboardRouter } from "./dashboard";
 import { reportsRouter } from "./reports";
 import { pilotAdminRouter } from "./pilotAdmin";
+import { platformRouter } from "./platform";
 import { webhooksRouter } from "./webhooks";
 import { HttpError } from "../middleware/errorHandler";
 
@@ -43,6 +44,7 @@ export const createRoutes = (appMode = process.env.APP_MODE): Router => {
     pilotApi.use("/memberships", membershipsRouter);
     pilotApi.use("/reports", reportsRouter);
     pilotApi.use("/admin", pilotAdminRouter);
+    pilotApi.use("/platform", platformRouter);
     router.use("/api/v1", pilotApi);
     router.all(["/welcome", "/goodbye", "/signed-up"], (req, _res, next) => {
       next(new HttpError(404, "NOT_FOUND", `Route ${req.method} ${req.originalUrl} not found`));
@@ -54,6 +56,7 @@ export const createRoutes = (appMode = process.env.APP_MODE): Router => {
   router.get("/goodbye", goodbyeHandler);
   router.get("/signed-up", signedUpHandler);
 
+  router.use("/api/v1/platform", platformRouter);
   router.use("/api/v1", apiV1Router);
   router.use("/webhooks", webhooksRouter);
   router.use("/auth", authRouter);

@@ -26,3 +26,5 @@ process.env.AI_MAPPING_ENABLED = "false";
 process.env.PUBLIC_UPLOAD_ENABLED = "true";
 process.env.WEBHOOK_SECRET = "test-webhook-secret";
 process.env.JWT_SECRET = "test-jwt-secret";
+// Blank, so a developer's own .env can never make a test send a real email.
+process.env.SES_FROM_ADDRESS = "";
