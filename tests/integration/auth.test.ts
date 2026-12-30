@@ -1,4 +1,5 @@
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
+import jwt from "jsonwebtoken";
 import request from "supertest";
 import { prisma } from "../../src/lib/prisma";
 import { getTestApp } from "../helpers/app";
@@ -48,6 +49,45 @@ describe("POST /api/v1/auth/login (integration)", () => {
       .get("/api/v1/members")
       .set("Authorization", `Bearer ${response.body.data.token}`);
     expect(protectedResponse.status).toBe(200);
+  });
+
+  it("gives the platformAdmin claim only to flagged staff", async () => {
+    await prisma.staff.update({ where: { email: "admin@example.com" }, data: { isPlatformAdmin: true } });
+
+    const flagged = await postLogin("1234", "10.1.0.8");
+    expect(flagged.status).toBe(200);
+    expect(flagged.body.data.staff.platformAdmin).toBe(true);
+    expect(jwt.decode(flagged.body.data.token)).toMatchObject({ platformAdmin: true });
+
+    const unflagged = await postLogin("2026", "10.1.0.9");
+    expect(unflagged.status).toBe(200);
+    expect(unflagged.body.data.staff).not.toHaveProperty("platformAdmin");
+    expect(jwt.decode(unflagged.body.data.token)).not.toHaveProperty("platformAdmin");
+  });
+
+  it.each([
+    { demo: "active", expiresInMs: 60 * 60 * 1000, ip: "10.1.0.10" },
+    { demo: "expired", expiresInMs: -1_000, ip: "10.1.0.11" }
+  ])("never gives platformAdmin to a flagged demo admin whose demo is $demo", async ({ expiresInMs, ip }) => {
+    const email = "owner+demo-abcdef123456@example.com";
+    const demoStaff = await seedStaff({ clubId, email, pin: "4321", role: "ADMIN" });
+    createdStaffIds.push(demoStaff.id);
+    await prisma.staff.update({ where: { id: demoStaff.id }, data: { isPlatformAdmin: true } });
+    await prisma.prospect.create({
+      data: {
+        clubName: "Demo",
+        contactName: "Owner",
+        email: "owner@example.com",
+        clubId,
+        expiresAt: new Date(Date.now() + expiresInMs)
+      }
+    });
+
+    const response = await postLogin("4321", ip);
+
+    expect(response.status).toBe(200);
+    expect(response.body.data.staff).not.toHaveProperty("platformAdmin");
+    expect(jwt.decode(response.body.data.token)).not.toHaveProperty("platformAdmin");
   });
 
   it("rejects a wrong PIN with 401 INVALID_PIN", async () => {

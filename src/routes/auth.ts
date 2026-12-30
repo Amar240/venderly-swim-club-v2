@@ -69,7 +69,8 @@ authRouter.post("/login", async (req, res, next) => {
         email: true,
         passwordHash: true,
         name: true,
-        role: true
+        role: true,
+        isPlatformAdmin: true
       }
     });
 
@@ -89,15 +90,19 @@ authRouter.post("/login", async (req, res, next) => {
 
     loginAttempts.delete(attemptKey);
 
-    const demoProspect = isDemoStaffEmail(staff.email)
+    const isDemoStaff = isDemoStaffEmail(staff.email);
+    const demoProspect = isDemoStaff
       ? await prisma.prospect.findFirst({
           where: { clubId: staff.clubId, expiresAt: { gt: new Date() } },
           select: { expiresAt: true }
         })
       : null;
     const demoAdmin = Boolean(demoProspect);
+    // Checked by email, not demoAdmin: an expired demo account is still a demo account.
+    const platformAdmin = staff.isPlatformAdmin && !isDemoStaff;
     const signed = signStaffToken(staff, {
       demoAdmin,
+      platformAdmin,
       expiresAt: demoProspect?.expiresAt,
       maxLifetimeSeconds: 8 * 60 * 60
     });
@@ -112,7 +117,8 @@ authRouter.post("/login", async (req, res, next) => {
           email: staff.email,
           name: staff.name,
           role: staff.role,
-          ...(demoAdmin ? { demoAdmin: true } : {})
+          ...(demoAdmin ? { demoAdmin: true } : {}),
+          ...(platformAdmin ? { platformAdmin: true } : {})
         }
       }
     });

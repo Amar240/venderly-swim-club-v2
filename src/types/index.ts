@@ -17,6 +17,7 @@ export interface AuthenticatedStaff {
   email: string;
   role: StaffRole;
   demoAdmin?: boolean;
+  platformAdmin?: boolean;
 }
 
 export interface JwtPayload {
@@ -25,6 +26,7 @@ export interface JwtPayload {
   email: string;
   role: StaffRole;
   demoAdmin?: boolean;
+  platformAdmin?: boolean;
 }
 
 export interface PersonLookupInput {

@@ -9,7 +9,8 @@ const jwtPayloadSchema = z.object({
   clubId: z.string().min(1),
   email: z.string().email(),
   role: z.enum(["STAFF", "ADMIN"]),
-  demoAdmin: z.literal(true).optional()
+  demoAdmin: z.literal(true).optional(),
+  platformAdmin: z.literal(true).optional()
 });
 
 export interface StaffLocals {
@@ -50,7 +51,8 @@ export const jwtAuth: RequestHandler = (req, res, next) => {
     clubId: payload.clubId,
     email: payload.email,
     role: payload.role,
-    demoAdmin: payload.demoAdmin
+    demoAdmin: payload.demoAdmin,
+    platformAdmin: payload.platformAdmin
   };
 
   next();

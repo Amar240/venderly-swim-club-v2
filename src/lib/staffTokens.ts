@@ -11,7 +11,7 @@ type TokenStaff = {
 
 export const signStaffToken = (
   staff: TokenStaff,
-  options: { demoAdmin?: boolean; expiresAt?: Date; maxLifetimeSeconds?: number } = {}
+  options: { demoAdmin?: boolean; platformAdmin?: boolean; expiresAt?: Date; maxLifetimeSeconds?: number } = {}
 ): { token: string; expiresAt: Date } => {
   const secret = process.env.JWT_SECRET;
   if (!secret) throw new HttpError(500, "JWT_SECRET_NOT_CONFIGURED", "JWT secret is not configured");
@@ -33,7 +33,9 @@ export const signStaffToken = (
       clubId: staff.clubId,
       email: staff.email,
       role: staff.role,
-      ...(options.demoAdmin ? { demoAdmin: true } : {})
+      ...(options.demoAdmin ? { demoAdmin: true } : {}),
+      // Demo sessions never carry platform access, whatever the caller passes.
+      ...(options.platformAdmin && !options.demoAdmin ? { platformAdmin: true } : {})
     },
     secret,
     { expiresIn: expirySeconds - nowSeconds }

@@ -46,6 +46,50 @@ describe("jwtAuth", () => {
     expect(next).toHaveBeenCalledWith();
   });
 
+  it("exposes platformAdmin when the token carries the claim", () => {
+    const token = jwt.sign(
+      { sub: "staff_1", clubId: "club_1", email: "staff@example.com", role: "ADMIN", platformAdmin: true },
+      "test-secret"
+    );
+    const res = makeRes();
+    const next: NextFunction = vi.fn();
+
+    jwtAuth(makeReq(`Bearer ${token}`), res as never, next);
+
+    expect(res.locals).toMatchObject({ staff: { id: "staff_1", role: "ADMIN", platformAdmin: true } });
+    expect(next).toHaveBeenCalledWith();
+  });
+
+  it("leaves platformAdmin unset for an admin token without the claim", () => {
+    const token = jwt.sign(
+      { sub: "staff_1", clubId: "club_1", email: "staff@example.com", role: "ADMIN" },
+      "test-secret"
+    );
+    const res = makeRes();
+    const next: NextFunction = vi.fn();
+
+    jwtAuth(makeReq(`Bearer ${token}`), res as never, next);
+
+    expect(res.locals).toEqual({
+      staff: { id: "staff_1", clubId: "club_1", email: "staff@example.com", role: "ADMIN" }
+    });
+    expect(next).toHaveBeenCalledWith();
+  });
+
+  it.each([false, "true", 1, null])("rejects a token whose platformAdmin claim is %j", (platformAdmin) => {
+    const token = jwt.sign(
+      { sub: "staff_1", clubId: "club_1", email: "staff@example.com", role: "ADMIN", platformAdmin },
+      "test-secret"
+    );
+    const res = makeRes();
+    const next: NextFunction = vi.fn();
+
+    jwtAuth(makeReq(`Bearer ${token}`), res as never, next);
+
+    expect(vi.mocked(next).mock.calls[0]?.[0]).toMatchObject({ statusCode: 401, code: "INVALID_AUTH_TOKEN" });
+    expect(res.locals).toEqual({});
+  });
+
   it("returns a 401 when the Authorization header is missing", () => {
     const next: NextFunction = vi.fn();
 
