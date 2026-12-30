@@ -10,9 +10,9 @@ vi.mock("../../src/lib/prisma", () => ({ prisma: prismaMock }));
 import { HttpError } from "../../src/middleware/errorHandler";
 import { platformAuth } from "../../src/middleware/platformAuth";
 
-const runPlatformAuth = async (claims: { platformAdmin?: boolean; demoAdmin?: boolean }) => {
+const runPlatformAuth = async (claims: { platformAdmin?: boolean; demoAdmin?: boolean; amr?: string }) => {
   const next = vi.fn();
-  const res = { locals: { staff: { id: "staff_1", role: "ADMIN", ...claims } } };
+  const res = { locals: { staff: { id: "staff_1", role: "ADMIN", amr: "password+email_code", ...claims } } };
 
   await platformAuth({} as Request, res as never, next as NextFunction);
 
@@ -47,6 +47,11 @@ describe("platformAuth", () => {
 
   it("rejects a club admin without the claim before reading the database", async () => {
     expectPlatformAdminRequired(await runPlatformAuth({}));
+    expect(prismaMock.staff.findUnique).not.toHaveBeenCalled();
+  });
+
+  it.each(["pin", "email_code"])("rejects a %s session even when the claim is present", async (amr) => {
+    expectPlatformAdminRequired(await runPlatformAuth({ platformAdmin: true, amr }));
     expect(prismaMock.staff.findUnique).not.toHaveBeenCalled();
   });
 

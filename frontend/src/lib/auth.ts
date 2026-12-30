@@ -7,6 +7,7 @@ export interface StaffSession {
   name: string;
   role: StaffRole;
   demoAdmin?: boolean;
+  platformAdmin?: boolean;
 }
 
 export interface AuthSession {

@@ -1,6 +1,6 @@
 import { createContext, type PropsWithChildren, useContext, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { postDemoAdminSession, postLogin } from "../lib/api";
+import { postDemoAdminSession, postLogin, type LoginResponse } from "../lib/api";
 import { authStore, type AuthSession } from "../lib/auth";
 import { queryClient } from "../lib/queryClient";
 import { clearDemoCapability, getDemoCapability } from "../lib/demoSession";
@@ -8,6 +8,7 @@ import { clearDemoCapability, getDemoCapability } from "../lib/demoSession";
 interface AuthContextValue extends AuthSession {
   isAuthenticated: boolean;
   login: (pin: string) => Promise<void>;
+  startSession: (session: LoginResponse["data"]) => void;
   logout: () => void;
   isRestoring: boolean;
   restoreDemoSession: () => Promise<boolean>;
@@ -58,6 +59,7 @@ export const AuthProvider = ({ children }: PropsWithChildren) => {
         const response = await postLogin(pin);
         authStore.setSession(response.data.token, response.data.staff);
       },
+      startSession: ({ token, staff }) => authStore.setSession(token, staff),
       logout: () => {
         clearDemoCapability();
         authStore.clear();

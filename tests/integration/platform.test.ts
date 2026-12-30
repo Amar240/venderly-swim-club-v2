@@ -50,7 +50,7 @@ describe("Platform clubs API (integration)", () => {
     const platformAdmin = await seedStaff({ clubId: homeClubId, name: "Sam Host", email: "sam@example.com", role: "ADMIN" });
     await prisma.staff.update({ where: { id: platformAdmin.id }, data: { isPlatformAdmin: true } });
     platformAdminId = platformAdmin.id;
-    platformToken = signStaffToken(platformAdmin, { platformAdmin: true }).token;
+    platformToken = signStaffToken(platformAdmin, { platformAdmin: true, amr: "password+email_code" }).token;
     clubAdminToken = loginToken(await seedStaff({ clubId: homeClubId, email: "club@example.com", pin: "2026", role: "ADMIN" }));
   });
 

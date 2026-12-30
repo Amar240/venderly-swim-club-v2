@@ -29,6 +29,10 @@ This runbook launches the public landing, upload, and demo dashboard as a separa
    - `DISABLE_EMAIL_DIGEST=true`
    - `DISABLE_WEBHOOK_CLEANUP=true`
    - random sandbox-only `JWT_SECRET` and `WEBHOOK_SECRET`
+   - random sandbox-only `LOGIN_CODE_SECRET`, different from `JWT_SECRET` (admin sign-in codes)
+   - `SES_FROM_ADDRESS=<verified SES sender>` (sign-in codes and invites)
+   - `DASHBOARD_URL=<new App Runner URL>` (login link in invites)
+   - never set `AUTH_DEV_ECHO_CODES`; it is for local testing only
 6. Set the health check path to `/api/v1/health` on port `3000`.
 7. Leave automatic deployment disabled for the first release. Docker startup runs `prisma migrate deploy`; confirm the connection is `swimclub_sandbox` before deploying.
 8. Add CloudWatch alarms for App Runner 5xx responses, CPU, and memory. Review ingestion failure and cleanup logs daily during the pilot.

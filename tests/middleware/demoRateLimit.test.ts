@@ -22,6 +22,25 @@ describe("createDemoRateLimit", () => {
     });
   });
 
+  it("can count by something other than IP, with its own error", () => {
+    const next = vi.fn();
+    const middleware = createDemoRateLimit({
+      max: 1,
+      windowMs: 60_000,
+      now: () => 1_000,
+      getKey: (req) => String(req.headers["x-key"]),
+      createError: () => new HttpError(429, "CUSTOM", "Custom")
+    });
+    const requestFor = (key: string) => ({ ip: "203.0.113.10", headers: { "x-key": key } }) as never;
+
+    middleware(requestFor("a"), response, next);
+    middleware(requestFor("b"), response, next);
+    middleware(requestFor("a"), response, next);
+
+    expect(next.mock.calls.slice(0, 2)).toEqual([[], []]);
+    expect(next.mock.calls[2]?.[0]).toMatchObject({ statusCode: 429, code: "CUSTOM" });
+  });
+
   it("starts a new window after the reset time", () => {
     let currentTime = 1_000;
     const next = vi.fn();

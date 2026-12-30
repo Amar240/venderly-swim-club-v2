@@ -1,5 +1,6 @@
 import cron from "node-cron";
 import { logger } from "./logger";
+import { runLoginCodeCleanup } from "./loginCodeCleanup";
 import { prisma } from "./prisma";
 
 const CLEANUP_CRON = "0 3 * * *"; // 3 AM daily
@@ -32,6 +33,8 @@ export const runWebhookCleanupJob = async (): Promise<void> => {
     const message = error instanceof Error ? error.message : "Unknown webhook cleanup error";
     logger.error("Webhook cleanup failed", { message });
   }
+
+  await runLoginCodeCleanup();
 };
 
 export const startWebhookCleanupJob = (): void => {

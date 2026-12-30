@@ -1,4 +1,4 @@
-import type { RequestHandler } from "express";
+import type { Request, RequestHandler } from "express";
 import { HttpError } from "./errorHandler";
 
 type Attempt = { count: number; resetAt: number };
@@ -7,13 +7,16 @@ export const createDemoRateLimit = (options: {
   max: number;
   windowMs: number;
   now?: () => number;
+  /** What to count by. Defaults to the caller's IP address. */
+  getKey?: (req: Request) => string;
+  createError?: () => HttpError;
 }): RequestHandler => {
   const attempts = new Map<string, Attempt>();
   const now = options.now ?? Date.now;
   let requestCount = 0;
 
   return (req, _res, next) => {
-    const key = req.ip || req.socket.remoteAddress || "unknown";
+    const key = options.getKey?.(req) ?? (req.ip || req.socket.remoteAddress || "unknown");
     const currentTime = now();
     requestCount += 1;
     if (requestCount % 1_000 === 0) {
@@ -32,7 +35,14 @@ export const createDemoRateLimit = (options: {
     }
 
     if (current.count >= options.max) {
-      next(new HttpError(429, "TOO_MANY_DEMO_REQUESTS", "Too many demo requests. Please wait a few minutes and try again."));
+      next(
+        options.createError?.() ??
+          new HttpError(
+            429,
+            "TOO_MANY_DEMO_REQUESTS",
+            "Too many demo requests. Please wait a few minutes and try again."
+          )
+      );
       return;
     }
 

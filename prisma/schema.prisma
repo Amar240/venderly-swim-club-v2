@@ -54,6 +54,7 @@ model Staff {
   clubId         String         @map("club_id")
   email          String         @unique
   passwordHash   String         @map("password_hash")
+  accountPasswordHash String?   @map("account_password_hash")
   name           String
   role           StaffRole      @default(STAFF)
   isActive       Boolean        @default(true) @map("is_active")
@@ -64,6 +65,7 @@ model Staff {
   checkinEvents  CheckinEvent[]
   memberEditLogs MemberEditLog[]
   platformAuditLogs PlatformAuditLog[]
+  loginCodes     LoginCode[]
 
   @@index([clubId])
   @@map("staff")
@@ -244,6 +246,21 @@ model PlatformAuditLog {
   @@index([actorStaffId])
   @@index([createdAt])
   @@map("platform_audit_logs")
+}
+
+model LoginCode {
+  id         String    @id @default(uuid())
+  staffId    String    @map("staff_id")
+  codeHash   String    @map("code_hash")
+  expiresAt  DateTime  @map("expires_at")
+  consumedAt DateTime? @map("consumed_at")
+  attempts   Int       @default(0)
+  createdAt  DateTime  @default(now()) @map("created_at")
+  staff      Staff     @relation(fields: [staffId], references: [id], onDelete: Cascade)
+
+  @@index([staffId])
+  @@index([expiresAt])
+  @@map("login_codes")
 }
 
 model Prospect {

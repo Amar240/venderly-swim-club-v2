@@ -1,5 +1,6 @@
 import cron from "node-cron";
 import { logger } from "./logger";
+import { runLoginCodeCleanup } from "./loginCodeCleanup";
 import { prisma } from "./prisma";
 
 const CLEANUP_CRON = "30 3 * * *";
@@ -36,6 +37,8 @@ export const runDemoCleanupJob = async (): Promise<void> => {
       message: error instanceof Error ? error.message : "Unknown demo cleanup error"
     });
   }
+
+  await runLoginCodeCleanup();
 };
 
 export const startDemoCleanupJob = (): void => {

@@ -11,6 +11,9 @@ export interface ApiResponse<TData extends Record<string, unknown> = Record<stri
   };
 }
 
+/** How the person proved who they are. */
+export type AuthMethod = "pin" | "email_code" | "password+email_code";
+
 export interface AuthenticatedStaff {
   id: string;
   clubId: string;
@@ -18,6 +21,7 @@ export interface AuthenticatedStaff {
   role: StaffRole;
   demoAdmin?: boolean;
   platformAdmin?: boolean;
+  amr: AuthMethod;
 }
 
 export interface JwtPayload {
@@ -27,6 +31,7 @@ export interface JwtPayload {
   role: StaffRole;
   demoAdmin?: boolean;
   platformAdmin?: boolean;
+  amr: AuthMethod;
 }
 
 export interface PersonLookupInput {

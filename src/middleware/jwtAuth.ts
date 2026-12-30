@@ -10,7 +10,11 @@ const jwtPayloadSchema = z.object({
   email: z.string().email(),
   role: z.enum(["STAFF", "ADMIN"]),
   demoAdmin: z.literal(true).optional(),
-  platformAdmin: z.literal(true).optional()
+  platformAdmin: z.literal(true).optional(),
+  // Tokens issued before this claim existed all came from a PIN.
+  amr: z.enum(["pin", "email_code", "password+email_code"]).default("pin"),
+  // Password setup and challenge tokens carry a purpose. They are never sessions.
+  purpose: z.never().optional()
 });
 
 export interface StaffLocals {
@@ -52,7 +56,8 @@ export const jwtAuth: RequestHandler = (req, res, next) => {
     email: payload.email,
     role: payload.role,
     demoAdmin: payload.demoAdmin,
-    platformAdmin: payload.platformAdmin
+    platformAdmin: payload.platformAdmin,
+    amr: payload.amr
   };
 
   next();

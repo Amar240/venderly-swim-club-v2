@@ -11,7 +11,7 @@ export const platformAuth: RequestHandler = async (_req, res, next) => {
   try {
     const { staff } = (res as StaffResponse).locals;
 
-    if (staff.platformAdmin !== true || staff.demoAdmin === true) {
+    if (staff.platformAdmin !== true || staff.demoAdmin === true || staff.amr !== "password+email_code") {
       throw platformAdminRequired();
     }
 

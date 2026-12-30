@@ -41,7 +41,8 @@ describe("jwtAuth", () => {
       id: "staff_1",
       clubId: "club_1",
       email: "staff@example.com",
-      role: "STAFF"
+      role: "STAFF",
+      amr: "pin"
     });
     expect(next).toHaveBeenCalledWith();
   });
@@ -71,7 +72,7 @@ describe("jwtAuth", () => {
     jwtAuth(makeReq(`Bearer ${token}`), res as never, next);
 
     expect(res.locals).toEqual({
-      staff: { id: "staff_1", clubId: "club_1", email: "staff@example.com", role: "ADMIN" }
+      staff: { id: "staff_1", clubId: "club_1", email: "staff@example.com", role: "ADMIN", amr: "pin" }
     });
     expect(next).toHaveBeenCalledWith();
   });
@@ -89,6 +90,33 @@ describe("jwtAuth", () => {
     expect(vi.mocked(next).mock.calls[0]?.[0]).toMatchObject({ statusCode: 401, code: "INVALID_AUTH_TOKEN" });
     expect(res.locals).toEqual({});
   });
+
+  it.each(["pin", "email_code", "password+email_code"])("exposes how the person signed in: %s", (amr) => {
+    const token = jwt.sign(
+      { sub: "staff_1", clubId: "club_1", email: "staff@example.com", role: "ADMIN", amr },
+      "test-secret"
+    );
+    const res = makeRes();
+
+    jwtAuth(makeReq(`Bearer ${token}`), res as never, vi.fn());
+
+    expect(res.locals).toMatchObject({ staff: { amr } });
+  });
+
+  it.each([{ amr: "magic" }, { purpose: "password_setup" }, { purpose: "password_challenge" }])(
+    "rejects a token with %j, even when every session claim is present",
+    (extraClaims) => {
+      const token = jwt.sign(
+        { sub: "staff_1", clubId: "club_1", email: "staff@example.com", role: "ADMIN", ...extraClaims },
+        "test-secret"
+      );
+      const next: NextFunction = vi.fn();
+
+      jwtAuth(makeReq(`Bearer ${token}`), makeRes() as never, next);
+
+      expect(vi.mocked(next).mock.calls[0]?.[0]).toMatchObject({ statusCode: 401, code: "INVALID_AUTH_TOKEN" });
+    }
+  );
 
   it("returns a 401 when the Authorization header is missing", () => {
     const next: NextFunction = vi.fn();

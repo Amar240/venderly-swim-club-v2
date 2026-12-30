@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const prismaMock = vi.hoisted(() => ({
+  loginCode: { deleteMany: vi.fn() },
   prospect: { findMany: vi.fn(), deleteMany: vi.fn() },
   ingestionJob: { deleteMany: vi.fn() },
   club: { deleteMany: vi.fn() },
@@ -42,6 +43,16 @@ describe("runDemoCleanupJob", () => {
 
     await expect(runDemoCleanupJob()).resolves.toBeUndefined();
     expect(loggerMock.error).toHaveBeenCalledWith("Demo cleanup failed", { message: "database unavailable" });
+  });
+
+  it("clears old login codes even when the main cleanup fails", async () => {
+    prismaMock.prospect.findMany.mockRejectedValue(new Error("database unavailable"));
+    prismaMock.loginCode.deleteMany.mockResolvedValue({ count: 2 });
+
+    await runDemoCleanupJob();
+
+    expect(prismaMock.loginCode.deleteMany).toHaveBeenCalledWith({ where: { expiresAt: { lt: expect.any(Date) } } });
+    expect(loggerMock.info).toHaveBeenCalledWith("Login code cleanup completed", { deleted: 2 });
   });
 });
 

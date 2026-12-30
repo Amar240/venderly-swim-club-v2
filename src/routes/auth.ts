@@ -1,9 +1,22 @@
+import { setTimeout as delay } from "node:timers/promises";
 import { Router, type Request } from "express";
 import bcrypt from "bcrypt";
 import { z } from "zod";
 import { prisma } from "../lib/prisma";
+import { createDemoRateLimit } from "../middleware/demoRateLimit";
 import { HttpError } from "../middleware/errorHandler";
 import { isDemoStaffEmail } from "./demoAdminSession";
+import {
+  assertLoginCodesConfigured,
+  consumeLoginCode,
+  consumePasswordChallenge,
+  MAX_PASSWORD_LENGTH,
+  newPasswordSchema,
+  sendLoginCode,
+  setFirstAccountPassword,
+  type SignInStaff
+} from "../lib/loginCodes";
+import { readChallengeToken, readSetupToken, signChallengeToken, signSetupToken } from "../lib/signInTokens";
 import { signStaffToken } from "../lib/staffTokens";
 
 const MAX_FAILED_LOGIN_ATTEMPTS = 5;
@@ -69,8 +82,7 @@ authRouter.post("/login", async (req, res, next) => {
         email: true,
         passwordHash: true,
         name: true,
-        role: true,
-        isPlatformAdmin: true
+        role: true
       }
     });
 
@@ -90,19 +102,16 @@ authRouter.post("/login", async (req, res, next) => {
 
     loginAttempts.delete(attemptKey);
 
-    const isDemoStaff = isDemoStaffEmail(staff.email);
-    const demoProspect = isDemoStaff
+    const demoProspect = isDemoStaffEmail(staff.email)
       ? await prisma.prospect.findFirst({
           where: { clubId: staff.clubId, expiresAt: { gt: new Date() } },
           select: { expiresAt: true }
         })
       : null;
     const demoAdmin = Boolean(demoProspect);
-    // Checked by email, not demoAdmin: an expired demo account is still a demo account.
-    const platformAdmin = staff.isPlatformAdmin && !isDemoStaff;
     const signed = signStaffToken(staff, {
+      amr: "pin",
       demoAdmin,
-      platformAdmin,
       expiresAt: demoProspect?.expiresAt,
       maxLifetimeSeconds: 8 * 60 * 60
     });
@@ -117,11 +126,123 @@ authRouter.post("/login", async (req, res, next) => {
           email: staff.email,
           name: staff.name,
           role: staff.role,
-          ...(demoAdmin ? { demoAdmin: true } : {}),
-          ...(platformAdmin ? { platformAdmin: true } : {})
+          ...(demoAdmin ? { demoAdmin: true } : {})
         }
       }
     });
+  } catch (error) {
+    next(error);
+  }
+});
+
+const CODE_REQUEST_WINDOW_MS = 15 * 60 * 1000;
+const CODE_REQUEST_RESPONSE_MS = 1_000;
+
+const emailSchema = z.string().trim().toLowerCase().email("Enter a valid email address");
+const requestCodeSchema = z.object({ email: emailSchema });
+const verifyCodeSchema = z.object({
+  email: emailSchema,
+  code: z.string().trim().regex(/^\d{6}$/, "The code must be 6 digits")
+});
+const verifyPasswordSchema = z.object({
+  challengeToken: z.string().min(1),
+  password: z.string().min(1, "Enter your password").max(MAX_PASSWORD_LENGTH, "Password is too long")
+});
+const setupPasswordSchema = z.object({ setupToken: z.string().min(1), newPassword: newPasswordSchema });
+
+const tooManyCodeRequests = (): HttpError =>
+  new HttpError(429, "TOO_MANY_CODE_REQUESTS", "Too many codes were requested. Please wait 15 minutes and try again.");
+
+const codeRequestsPerIp = createDemoRateLimit({
+  max: 10,
+  windowMs: CODE_REQUEST_WINDOW_MS,
+  createError: tooManyCodeRequests
+});
+const codeRequestsPerEmail = createDemoRateLimit({
+  max: 3,
+  windowMs: CODE_REQUEST_WINDOW_MS,
+  getKey: (req) => requestCodeSchema.parse(req.body).email,
+  createError: tooManyCodeRequests
+});
+
+// One error for every failed step, so callers cannot tell which check failed.
+const signInFailed = (): HttpError =>
+  new HttpError(401, "SIGN_IN_FAILED", "Sign-in failed. Check what you entered, or start again with a new code.");
+
+const createEmailSession = (staff: SignInStaff, amr: "email_code" | "password+email_code") => {
+  const platformAdmin = amr === "password+email_code" && staff.isPlatformAdmin;
+  return {
+    token: signStaffToken(staff, { amr, platformAdmin }).token,
+    staff: {
+      id: staff.id,
+      clubId: staff.clubId,
+      email: staff.email,
+      name: staff.name,
+      role: staff.role,
+      ...(platformAdmin ? { platformAdmin: true } : {})
+    }
+  };
+};
+
+authRouter.post("/email/request", codeRequestsPerIp, codeRequestsPerEmail, async (req, res, next) => {
+  try {
+    const { email } = requestCodeSchema.parse(req.body);
+    assertLoginCodesConfigured();
+
+    // Answer after a fixed wait, not when the work ends: a slower reply would reveal a real account.
+    if (!isDemoStaffEmail(email)) void sendLoginCode(email);
+    await delay(CODE_REQUEST_RESPONSE_MS);
+
+    res.json({ status: "ok", data: { codeRequested: true } });
+  } catch (error) {
+    next(error);
+  }
+});
+
+authRouter.post("/email/verify", async (req, res, next) => {
+  try {
+    const { email, code } = verifyCodeSchema.parse(req.body);
+    const accepted = await consumeLoginCode(email, code);
+    if (!accepted) throw signInFailed();
+
+    const { staff, loginCodeId } = accepted;
+    if (!staff.isPlatformAdmin) {
+      res.json({ status: "ok", data: createEmailSession(staff, "email_code") });
+      return;
+    }
+
+    res.json({
+      status: "ok",
+      data: staff.accountPasswordHash
+        ? { passwordRequired: true, challengeToken: signChallengeToken(staff.id, loginCodeId) }
+        : { passwordSetupRequired: true, setupToken: signSetupToken(staff.id) }
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+authRouter.post("/password/verify", async (req, res, next) => {
+  try {
+    const { challengeToken, password } = verifyPasswordSchema.parse(req.body);
+    const challenge = readChallengeToken(challengeToken);
+    const staff = challenge && (await consumePasswordChallenge(challenge, password));
+    if (!staff) throw signInFailed();
+
+    res.json({ status: "ok", data: createEmailSession(staff, "password+email_code") });
+  } catch (error) {
+    next(error);
+  }
+});
+
+authRouter.post("/password/setup", async (req, res, next) => {
+  try {
+    const { setupToken, newPassword } = setupPasswordSchema.parse(req.body);
+    const setup = readSetupToken(setupToken);
+    const staff = setup && (await setFirstAccountPassword(setup.staffId, newPassword));
+    if (!staff) throw signInFailed();
+
+    res.json({ status: "ok", data: createEmailSession(staff, "password+email_code") });
   } catch (error) {
     next(error);
   }

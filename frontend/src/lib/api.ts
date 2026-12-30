@@ -387,6 +387,30 @@ export const postLogin = async (pin: string): Promise<LoginResponse> => {
   return response.data;
 };
 
+export type VerifyLoginCodeResult =
+  | LoginResponse["data"]
+  | { passwordRequired: true; challengeToken: string }
+  | { passwordSetupRequired: true; setupToken: string };
+
+export const postRequestLoginCode = async (email: string): Promise<void> => {
+  await api.post("/auth/email/request", { email });
+};
+
+export const postVerifyLoginCode = async (email: string, code: string): Promise<VerifyLoginCodeResult> => {
+  const response = await api.post<{ data: VerifyLoginCodeResult }>("/auth/email/verify", { email, code });
+  return response.data.data;
+};
+
+export const postVerifyPassword = async (challengeToken: string, password: string): Promise<LoginResponse["data"]> => {
+  const response = await api.post<LoginResponse>("/auth/password/verify", { challengeToken, password });
+  return response.data.data;
+};
+
+export const postSetupPassword = async (setupToken: string, newPassword: string): Promise<LoginResponse["data"]> => {
+  const response = await api.post<LoginResponse>("/auth/password/setup", { setupToken, newPassword });
+  return response.data.data;
+};
+
 export const postManualCheckin = async (personId: string, numGuests = 0): Promise<ManualCheckinResponse> => {
   const response = await api.post<ManualCheckinResponse>("/dashboard/checkin/manual", { personId, numGuests });
   return response.data;
