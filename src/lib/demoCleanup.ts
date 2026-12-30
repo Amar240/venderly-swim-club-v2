@@ -3,6 +3,7 @@ import { logger } from "./logger";
 import { runLoginCodeCleanup } from "./loginCodeCleanup";
 import { prisma } from "./prisma";
 import { runSignInLimitCleanup } from "./signInLimits";
+import { runRegistrationEventCleanup } from "./webhookCleanup";
 
 const CLEANUP_CRON = "30 3 * * *";
 const CLEANUP_TIME_ZONE = "America/New_York";
@@ -54,6 +55,8 @@ export const runDemoCleanupJob = async (): Promise<void> => {
     });
   }
 
+  // Pilot mode receives registrations but does not run the webhook cleanup job.
+  await runRegistrationEventCleanup();
   await runLoginCodeCleanup();
   await runSignInLimitCleanup();
 };

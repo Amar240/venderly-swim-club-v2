@@ -19,7 +19,9 @@ const MAX_ATTEMPTS = {
   // Wrong codes per account are counted on the codes themselves: see consumeLoginCode.
   "code_verify.ip": 20,
   "password_verify.ip": 20,
-  "password_verify.account": 10
+  "password_verify.account": 10,
+  // GoHighLevel sends every club's webhooks from the same addresses, so this counts address and location together.
+  "webhook.ip_location": 30
 } as const;
 
 type LimitScope = keyof typeof MAX_ATTEMPTS;

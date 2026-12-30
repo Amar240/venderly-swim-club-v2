@@ -1,6 +1,13 @@
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { type AdminInviteResult, type ClubAdmin, listClubAdmins, listClubs, resendAdminInvite } from "../lib/api";
+import {
+  type AdminInviteResult,
+  type ClubAdmin,
+  createWebhookSecret,
+  listClubAdmins,
+  listClubs,
+  resendAdminInvite
+} from "../lib/api";
 import { describePlatformError } from "../lib/apiErrors";
 
 export const PLATFORM_CLUBS_KEY = ["platform", "clubs"];
@@ -10,6 +17,15 @@ export const usePlatformClubs = () => useQuery({ queryKey: PLATFORM_CLUBS_KEY, q
 // Starts with the clubs key, so refreshing the clubs refreshes an open admin list too.
 export const useClubAdmins = (clubId: string) =>
   useQuery({ queryKey: [...PLATFORM_CLUBS_KEY, clubId, "admins"], queryFn: () => listClubAdmins(clubId) });
+
+export const useCreateWebhookSecret = (clubId: string) => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () => createWebhookSecret(clubId),
+    gcTime: 0, // Forget the secret as soon as the panel closes.
+    onSuccess: () => void queryClient.invalidateQueries({ queryKey: PLATFORM_CLUBS_KEY })
+  });
+};
 
 type ResendInput = { clubId: string; admin: ClubAdmin };
 type InviteOutcome = AdminInviteResult & { clubId: string; done: string };

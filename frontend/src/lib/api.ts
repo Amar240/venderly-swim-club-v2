@@ -420,6 +420,8 @@ export interface PlatformClub {
   id: string;
   name: string;
   slug: string;
+  ghlLocationId: string | null;
+  webhookSecretSetAt: string | null;
   isActive: boolean;
   createdAt: string;
   staffCount: number;
@@ -454,7 +456,7 @@ export interface AdminInviteResult {
 }
 
 export interface CreateClubResult extends AdminInviteResult {
-  club: Omit<PlatformClub, "staffCount" | "membershipCount">;
+  club: Omit<PlatformClub, "staffCount" | "membershipCount" | "webhookSecretSetAt">;
 }
 
 export const listClubs = async (): Promise<PlatformClub[]> => {
@@ -464,6 +466,17 @@ export const listClubs = async (): Promise<PlatformClub[]> => {
 
 export const createClub = async (input: CreateClubInput): Promise<CreateClubResult> => {
   const response = await api.post<{ data: CreateClubResult }>("/platform/clubs", input);
+  return response.data.data;
+};
+
+export interface NewWebhookSecret {
+  secret: string;
+  webhookSecretSetAt: string;
+}
+
+/** Replaces any earlier secret. The server never shows this one again. */
+export const createWebhookSecret = async (clubId: string): Promise<NewWebhookSecret> => {
+  const response = await api.post<{ data: NewWebhookSecret }>(`/platform/clubs/${clubId}/webhook-secret`);
   return response.data.data;
 };
 

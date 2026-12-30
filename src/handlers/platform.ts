@@ -5,6 +5,7 @@ import bcrypt from "bcrypt";
 import { z } from "zod";
 import { sendAdminInvite } from "../lib/adminInvite";
 import { prisma } from "../lib/prisma";
+import { createWebhookSecret, hashWebhookSecret } from "../lib/webhookSecret";
 import { HttpError } from "../middleware/errorHandler";
 import type { StaffResponse } from "../middleware/jwtAuth";
 
@@ -102,6 +103,8 @@ export const listClubs: RequestHandler = async (_req, res, next) => {
         id: true,
         name: true,
         slug: true,
+        ghlLocationId: true,
+        webhookSecretSetAt: true,
         isActive: true,
         createdAt: true,
         _count: { select: { staff: true, memberships: true } }
@@ -300,6 +303,40 @@ export const resendAdminInvite: RequestHandler = async (req, res, next) => {
     }
 
     res.json({ status: "ok", data: { admin, inviteSent } });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/** Makes a new webhook secret for the club. This answer is the only place the secret ever appears. */
+export const setWebhookSecret: RequestHandler = async (req, res, next) => {
+  try {
+    const actorStaffId = (res as StaffResponse).locals.staff.id;
+    const { id: clubId } = clubParamsSchema.parse(req.params);
+    const secret = createWebhookSecret();
+    const webhookSecretSetAt = new Date();
+
+    await prisma.$transaction(async (tx) => {
+      const club = await tx.club.findUnique({ where: { id: clubId }, select: { slug: true, webhookSecretSetAt: true } });
+      if (!club) throw new HttpError(404, "CLUB_NOT_FOUND", "Club was not found");
+
+      await tx.club.update({
+        where: { id: clubId },
+        data: { webhookSecretHash: hashWebhookSecret(secret), webhookSecretSetAt }
+      });
+      await tx.platformAuditLog.create({
+        data: {
+          actorStaffId,
+          action: "club.webhook_secret.set",
+          targetType: "club",
+          targetId: clubId,
+          metadata: { slug: club.slug, replacedEarlierSecret: club.webhookSecretSetAt !== null }
+        }
+      });
+    });
+
+    res.set("Cache-Control", "no-store");
+    res.status(201).json({ status: "ok", data: { secret, webhookSecretSetAt } });
   } catch (error) {
     next(error);
   }

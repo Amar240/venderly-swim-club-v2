@@ -1,5 +1,12 @@
 import { Router } from "express";
-import { createClub, inviteClubAdmin, listClubAdmins, listClubs, resendAdminInvite } from "../handlers/platform";
+import {
+  createClub,
+  inviteClubAdmin,
+  listClubAdmins,
+  listClubs,
+  resendAdminInvite,
+  setWebhookSecret
+} from "../handlers/platform";
 import { jwtAuth } from "../middleware/jwtAuth";
 import { platformAuth } from "../middleware/platformAuth";
 
@@ -13,3 +20,4 @@ platformRouter.post("/clubs", createClub);
 platformRouter.get("/clubs/:id/admins", listClubAdmins);
 platformRouter.post("/clubs/:id/admins", inviteClubAdmin);
 platformRouter.post("/clubs/:id/admins/:staffId/resend-invite", resendAdminInvite);
+platformRouter.post("/clubs/:id/webhook-secret", setWebhookSecret);

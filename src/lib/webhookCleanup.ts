@@ -3,6 +3,7 @@ import { logger } from "./logger";
 import { runLoginCodeCleanup } from "./loginCodeCleanup";
 import { prisma } from "./prisma";
 import { runSignInLimitCleanup } from "./signInLimits";
+import { REGISTRATION_ENDPOINT } from "./webhookEventLog";
 
 const CLEANUP_CRON = "0 3 * * *"; // 3 AM daily
 const CLEANUP_TIME_ZONE = "America/New_York";
@@ -27,6 +28,25 @@ export const cleanupProcessedWebhookEvents = async (): Promise<number> => {
   return result.count;
 };
 
+/**
+ * Deletes old registrations. Nothing processes them yet, so they stay RECEIVED and the rule above
+ * would keep the family's details forever. Once intake marks them PROCESSED, stop deleting RECEIVED ones here.
+ */
+export const runRegistrationEventCleanup = async (): Promise<void> => {
+  try {
+    const { count } = await prisma.webhookEvent.deleteMany({
+      where: {
+        endpoint: REGISTRATION_ENDPOINT,
+        status: { in: ["RECEIVED", "PROCESSED"] },
+        receivedAt: { lt: new Date(Date.now() - RETENTION_DAYS * 24 * 60 * 60 * 1000) }
+      }
+    });
+    logger.info("Registration event cleanup completed", { deleted: count, retentionDays: RETENTION_DAYS });
+  } catch (error) {
+    logger.error("Registration event cleanup failed", { reason: error instanceof Error ? error.name : "Unknown error" });
+  }
+};
+
 export const runWebhookCleanupJob = async (): Promise<void> => {
   try {
     await cleanupProcessedWebhookEvents();
@@ -35,6 +55,7 @@ export const runWebhookCleanupJob = async (): Promise<void> => {
     logger.error("Webhook cleanup failed", { message });
   }
 
+  await runRegistrationEventCleanup();
   await runLoginCodeCleanup();
   await runSignInLimitCleanup();
 };

@@ -5,6 +5,9 @@ import { prisma } from "./prisma";
 
 export const WEBHOOK_ENDPOINTS = ["signup", "checkin", "signout", "guestpass"] as const;
 
+/** Kept out of the list above: a registration has no handler yet, so it cannot be replayed. */
+export const REGISTRATION_ENDPOINT = "registration";
+
 export type WebhookEndpoint = (typeof WEBHOOK_ENDPOINTS)[number];
 export type WebhookProcessingStatus = "PROCESSED" | "FAILED";
 

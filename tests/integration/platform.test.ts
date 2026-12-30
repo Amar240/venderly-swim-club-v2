@@ -10,6 +10,7 @@ vi.mock("../../src/lib/mailer", async (importOriginal) => ({
 }));
 
 import { prisma } from "../../src/lib/prisma";
+import { hashWebhookSecret } from "../../src/lib/webhookSecret";
 import { signStaffToken } from "../../src/lib/staffTokens";
 import { getTestApp } from "../helpers/app";
 import { resetDb } from "../helpers/reset";
@@ -67,7 +68,8 @@ describe("Platform clubs API (integration)", () => {
     ["post", "/clubs"],
     ["get", "/clubs/any/admins"],
     ["post", "/clubs/any/admins"],
-    ["post", "/clubs/any/admins/any/resend-invite"]
+    ["post", "/clubs/any/admins/any/resend-invite"],
+    ["post", "/clubs/any/webhook-secret"]
   ] as const)("rejects a club admin on %s %s", async (method, path) => {
     const response = await call(method, path, method === "post" ? newClub : undefined, clubAdminToken);
 
@@ -104,6 +106,8 @@ describe("Platform clubs API (integration)", () => {
         id: homeClubId,
         name: "Test Club",
         slug: "test-club",
+        ghlLocationId: expect.any(String),
+        webhookSecretSetAt: null,
         isActive: true,
         createdAt: expect.any(String),
         staffCount: 2,
@@ -271,6 +275,59 @@ describe("Platform clubs API (integration)", () => {
     sendMailMock.mockResolvedValue(undefined);
     for (let attempt = 0; attempt < 3; attempt += 1) expect((await resend()).status).toBe(200);
     expect((await resend()).status).toBe(429);
+  });
+
+  it("makes a webhook secret, shows it once, saves only its hash and records who did it", async () => {
+    const response = await call("post", `/clubs/${homeClubId}/webhook-secret`);
+
+    expect(response.status).toBe(201);
+    expect(response.headers["cache-control"]).toBe("no-store");
+    const { secret, webhookSecretSetAt } = response.body.data;
+    const saved = await prisma.club.findUniqueOrThrow({ where: { id: homeClubId } });
+    expect(saved.webhookSecretHash).toBe(hashWebhookSecret(secret));
+    expect(saved.webhookSecretSetAt?.toISOString()).toBe(webhookSecretSetAt);
+
+    const auditRows = await prisma.platformAuditLog.findMany();
+    expect(auditRows).toEqual([
+      expect.objectContaining({
+        actorStaffId: platformAdminId,
+        action: "club.webhook_secret.set",
+        targetType: "club",
+        targetId: homeClubId
+      })
+    ]);
+    const list = await call("get", "/clubs");
+    expect(list.body.data.clubs[0].webhookSecretSetAt).toBe(webhookSecretSetAt);
+    for (const text of [JSON.stringify(auditRows), list.text]) {
+      expect(text).not.toContain(secret);
+      expect(text).not.toContain(saved.webhookSecretHash);
+    }
+  });
+
+  it("replaces the first webhook secret when asked again", async () => {
+    const { ghlLocationId } = await prisma.club.findUniqueOrThrow({ where: { id: homeClubId } });
+    const makeSecret = async (): Promise<string> =>
+      (await call("post", `/clubs/${homeClubId}/webhook-secret`)).body.data.secret;
+    const register = async (secret: string) =>
+      request(await getTestApp())
+        .post("/webhooks/ghl/registration")
+        .set("X-Webhook-Secret", secret)
+        .send({ location: { id: ghlLocationId } });
+
+    const first = await makeSecret();
+    expect((await register(first)).status).toBe(202);
+    const second = await makeSecret();
+
+    expect((await register(first)).status).toBe(401);
+    expect((await register(second)).status).toBe(202);
+    expect(await prisma.platformAuditLog.count({ where: { action: "club.webhook_secret.set" } })).toBe(2);
+  });
+
+  it("answers 404 for the webhook secret of an unknown club, and records nothing", async () => {
+    const response = await call("post", "/clubs/nope/webhook-secret");
+
+    expect(response.status).toBe(404);
+    expect(await prisma.platformAuditLog.count()).toBe(0);
   });
 
   it("refuses a platform admin whose home club has been closed", async () => {

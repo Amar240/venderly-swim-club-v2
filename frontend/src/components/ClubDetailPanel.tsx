@@ -6,6 +6,7 @@ import type { AdminInviteResult, ClubAdminListItem, PlatformClub } from "../lib/
 import { describePlatformError } from "../lib/apiErrors";
 import { formatDay } from "../lib/formatDay";
 import { ClubStatusBadge } from "./ClubStatusBadge";
+import { GhlConnection } from "./GhlConnection";
 import { InviteAdminForm } from "./InviteAdminForm";
 import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
@@ -115,6 +116,8 @@ const ClubDetails = ({
       </h3>
       <AdminList clubId={club.id} />
     </section>
+
+    <GhlConnection key={club.id} club={club} />
 
     <section className="mt-5 border-t border-hairline pt-4">
       <h3 id="invite-admin-title" className="mb-3 text-support font-medium text-muted-foreground">
