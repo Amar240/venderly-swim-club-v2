@@ -66,6 +66,18 @@ Sentence case everywhere. No all caps.
 
 ## 4. Layout: the app shell
 
+**Two workspaces, never mixed.** The product has two signed-in places, and each has its own
+shell, header and menu:
+
+| Workspace | Who | Header shows | Address |
+|---|---|---|---|
+| Venderly admin | Venderly staff only | "Venderly" | `/platform/...` |
+| Club dashboard | A club's admins and staff | That club's name | everything else |
+
+A page belongs to exactly one of them. A club name never appears on a Venderly page, and a club
+admin never sees a link, label or menu item from the Venderly workspace. The rules below
+describe the club dashboard's shell; the Venderly shell uses the same frame with its own menu.
+
 - Left sidebar, 232 to 256px: club and season switcher, search (opens the command palette,
   shortcut Cmd/Ctrl+K), grouped navigation with counts, signed-in user and role pinned to the bottom.
 - Navigation groups, in order: **Pool** (Today, Check-in, Members, Guest passes),

@@ -1,6 +1,6 @@
 # Step 1 — Venderly Admin: Claude Code prompts
 
-Run these in order (1, 2, 3, 4, 4b, 5a, 5, 6), one per Claude Code session turn. After each one: read the diff, run the
+Run these in order (1, 2, 3, 4, 4b, 5a, 5, 5b, 6, then 5c), one per Claude Code session turn. After each one: read the diff, run the
 commit commands yourself, then move to the next. `CLAUDE.md` holds the standing rules, so the
 prompts stay short.
 
@@ -268,6 +268,67 @@ the pattern for this page: it is the same "list plus actions" layout. Frontend o
    - Fully keyboard usable; works at 375px width (table scrolls inside its card, dialog becomes a sheet).
 Run `cd frontend && npx tsc -b && npm run lint && npm run build`, then check the page against
 DESIGN_SYSTEM.md section 6 and 7 and list anything that does not comply.
+```
+
+## Prompt 5b — Separate the Venderly workspace from the club dashboard
+
+```
+Read CLAUDE.md and docs/design/DESIGN_SYSTEM.md (section 4, "Two workspaces") first.
+Frontend only. No backend or database change: the server side is already separate.
+
+Problem: the Clubs page renders inside the club dashboard's frame. It shows a club's name at
+the top and sits at the bottom of the club's menu, so two different products look like one.
+They must look and feel like two separate places.
+
+1. Create components/PlatformShell.tsx, a sibling of AppShell that shares its layout pieces
+   (extract the shared sidebar frame into one component; do not copy and paste it).
+   - Header: a "V" tile, "Venderly" as the title, "Splash Manager admin" beneath. Never a club name.
+   - Navigation: one group with "Clubs" and its count. Nothing from the club menu.
+   - User block: name, the label "Venderly admin", and the settings menu with Sign out and
+     "Go to <home club name> dashboard".
+   - Same responsive behaviour as AppShell (visible from 900px, sheet below).
+2. Routing in App.tsx: move /platform/* out of the club layout into its own protected layout
+   that uses PlatformShell and requires platformAdmin. Anyone else is redirected to /dashboard.
+3. AppShell (club dashboard): remove the "Venderly" nav group entirely. For a platform admin
+   only, add "Venderly admin" to the user settings menu so they can get back. A club admin must
+   see no trace of the Venderly workspace anywhere.
+4. Landing after sign-in and in RootRedirect: platform admins go to /platform/clubs, everyone
+   else to /dashboard as today.
+5. The role label "Platform admin" becomes "Venderly admin" everywhere it is shown.
+6. Browser tab title: "Venderly admin" on /platform pages, the club's name on club pages.
+
+Tests: the nav-building logic for both shells (club admin, staff, demo admin, platform admin);
+a club admin cannot reach /platform/clubs; the post-sign-in destination for each kind of account.
+Run frontend typecheck, lint, build and the unit tests. Then open both workspaces in a browser
+at 1200px and 375px and confirm that no club name appears anywhere on a /platform page.
+```
+
+## Prompt 5c — Open a club's dashboard from Venderly, read-only (run after Prompt 6)
+
+```
+Read CLAUDE.md first. Backend and frontend. Do not start until I say so.
+
+Goal: from the Clubs page a Venderly admin can open any club's dashboard to look, and cannot
+change anything there.
+
+Backend
+- POST /api/v1/platform/clubs/:id/view-session, behind jwtAuth then platformAuth. Issues a
+  30-minute staff token for that club with role ADMIN plus two claims: viewOnly: true and
+  actingStaffId (the Venderly admin's id). It never carries platformAdmin. Not available for
+  demo clubs or inactive clubs. Writes a PlatformAuditLog row, action "club.view_start".
+- One global rule, applied in jwtAuth or directly after it: a token with viewOnly may only make
+  GET requests. Anything else returns 403 VIEW_ONLY_SESSION. Check that no existing GET route
+  changes data; list any that do and fix them to POST first.
+- Tests: the token cannot write on any route; it cannot reach /platform; it expires; a club
+  admin cannot call the endpoint; the audit row is written; data returned is only that club's.
+
+Frontend
+- "Open dashboard" on each club row and in the detail panel. It opens the club dashboard in the
+  same tab, keeping the Venderly session to return to.
+- While viewing: a banner fixed above the club shell, "Viewing <club> as Venderly admin. Read
+  only." with "Back to Venderly". Every create, edit and delete control is hidden or disabled
+  with a tooltip saying why.
+- When the 30 minutes end, return to the Clubs page with a plain message.
 ```
 
 ## Prompt 6 — Review before deploy
