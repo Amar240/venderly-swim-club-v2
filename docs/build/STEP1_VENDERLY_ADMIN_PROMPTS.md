@@ -202,8 +202,8 @@ must be set for the sandbox service.
 
 ```
 Read CLAUDE.md and docs/design/DESIGN_SYSTEM.md first, then open the three mockups in
-docs/design/reference/. Frontend only, no backend changes. Do not redesign page content yet:
-this piece changes the foundation and the frame around the pages.
+docs/design/reference/. Frontend, plus one small backend addition in item 7. Do not redesign
+page content yet: this piece changes the foundation and the frame around the pages.
 
 1. Tokens: map every color in DESIGN_SYSTEM.md section 1 onto the existing CSS variables in
    frontend/src/index.css (light theme) and add the ones that have no variable yet (ink-2,
@@ -227,8 +227,16 @@ this piece changes the foundation and the frame around the pages.
 6. The demo and guided tours (GuidedTour, DemoAdminTour, PublicDemoTour) point at elements by id
    or data attribute. Find every anchor that lived in TopBar and move it to the matching element
    in AppShell so no tour step breaks. List the anchors you moved.
+7. Remove the hard-coded club. "Wedgewood Pool" and the Wedgewood logo are written into
+   TopBar.tsx and PinSignIn.tsx; with several clubs that shows the wrong name. Add
+   `club: { id, name, slug }` to every sign-in response (PIN, email code, password) and to the
+   stored session, with tests. AppShell shows that club's name, and a tile with its initials in
+   place of a logo. The PIN screen says "Welcome to Splash Manager" until Poolside mode gives it
+   a club. Leave Landing.tsx alone: that mention is marketing copy.
 
-Verify: `cd frontend && npx tsc -b && npm run lint && npm run build`. Then tell me which existing
+Verify: backend typecheck and tests, then `cd frontend && npx tsc -b && npm run lint && npm run build`.
+Lint currently fails on one older `any` in hooks/useManualCheckin.ts: fix that line properly as
+part of this piece so lint is clean. Then tell me which existing
 pages now look wrong inside the new shell, so we can fix them page by page. Do not fix them in this piece.
 ```
 
