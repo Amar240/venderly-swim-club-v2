@@ -19,24 +19,31 @@ Do not start until Step 2 is committed and its tests are green.
    - Maximum instances: 1.
    - Add environment variables, typed straight into the console:
      `LOGIN_CODE_SECRET` (new random value), `SES_FROM_ADDRESS`,
-     `DASHBOARD_URL=https://ppzp8qkbhh.us-east-2.awsapprunner.com`.
+     `DASHBOARD_URL=https://ppzp8qkbhh.us-east-2.awsapprunner.com`,
+     `PLATFORM_BOOTSTRAP_EMAIL` (the first Venderly admin's address) and
+     `PLATFORM_BOOTSTRAP_NAME`.
+   - Check the bootstrap email twice. A typo makes the wrong inbox the Venderly admin, and
+     correcting the setting afterwards does nothing because an admin then exists. While email is
+     in test mode the address must be one that SES has verified.
    - Check `AUTH_DEV_ECHO_CODES` is not set.
 
 ## The deploy
 
 4. Amar pushes the branch: `git push origin v3`. This is the first push of the local commits (16 from Step 1, plus Step 2 and the docs).
 5. Start a deployment of `swim-club-v3-sandbox` from the console (auto-deploy is off).
-6. In the deployment log, confirm five migrations ran:
+6. In the deployment log, confirm six migrations ran:
    `add_platform_admin_and_audit_log`, `add_login_codes_and_account_password`,
-   `add_sign_in_limits`, `add_club_webhook_secret`, `add_club_settings`. All five only add
-   columns and tables.
+   `add_sign_in_limits`, `add_club_webhook_secret`, `add_club_settings`,
+   `add_club_is_internal`. All six only add columns and tables.
+   Then look for the line "Platform bootstrap created the first Venderly admin".
 
 ## After the deploy
 
 7. Open the URL: landing page loads, demo upload still works.
-8. Create a home club called "Venderly" for platform admins, in `swimclub_sandbox` only.
-9. Set `is_platform_admin = true` on your own staff row in `swimclub_sandbox` only (the SQL is at
-   the end of the Step 1 file). Sign in at once and set the platform password.
+8. Sign in at `/login` with the bootstrap email, enter the emailed code, and choose the
+   platform password at once. No SQL is needed: the server created the hidden "Venderly" club
+   and this one admin when it started.
+9. Remove `PLATFORM_BOOTSTRAP_EMAIL` and `PLATFORM_BOOTSTRAP_NAME` from the service's settings.
 10. From the Venderly workspace: create "Graylyn Crest Swim Club (test)", invite yourself as its
     admin at a second address, and confirm the invite email arrives and the sign-in works.
 11. Staff PINs made before this deploy are 4 digits and no longer work: issue new ones.
