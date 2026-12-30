@@ -1,11 +1,12 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { LazyMotion, domAnimation } from "framer-motion";
 import { lazy, Suspense, type CSSProperties, type ReactNode, useEffect, useRef, useState } from "react";
-import { BrowserRouter, Navigate, Outlet, Route, Routes } from "react-router-dom";
+import { createBrowserRouter, Navigate, Outlet, Route, RouterProvider, Routes } from "react-router-dom";
 import { Toaster } from "sonner";
 import { AppShell } from "./components/AppShell";
 import { DemoAdminTourProvider } from "./components/DemoAdminTour";
 import { PlatformShell } from "./components/PlatformShell";
+import { Button } from "./components/ui/button";
 import { Card, CardContent } from "./components/ui/card";
 import { Skeleton } from "./components/ui/skeleton";
 import { AuthProvider, useAuth } from "./hooks/useAuth";
@@ -13,7 +14,7 @@ import { UiPrefsProvider } from "./hooks/useUiPrefs";
 import { queryClient } from "./lib/queryClient";
 import { getDemoCapability } from "./lib/demoSession";
 import { getSignInPath } from "./lib/signInPath";
-import { getHomePath, getRoleRedirect } from "./lib/workspaces";
+import { getHomePath, getRoleRedirect, PRICING_SETTINGS } from "./lib/workspaces";
 import { AdminActivity } from "./pages/AdminActivity";
 import { AdminStaff } from "./pages/AdminStaff";
 import { AdminWebhooks } from "./pages/AdminWebhooks";
@@ -24,6 +25,7 @@ import { Landing } from "./pages/Landing";
 import { Login } from "./pages/Login";
 import { Members } from "./pages/Members";
 import { PlatformClubs } from "./pages/PlatformClubs";
+import { PricingSettings } from "./pages/PricingSettings";
 
 const Reports = lazy(() => import("./pages/Reports").then((module) => ({ default: module.Reports })));
 
@@ -115,77 +117,100 @@ const ReportsFallback = () => (
   </main>
 );
 
+const AppRoutes = () => (
+    <Routes>
+      <Route path="/" element={<Landing />} />
+      <Route path="/demo" element={<Demo />} />
+      <Route path="/demo/:clubId/dashboard" element={<DemoDashboard />} />
+      <Route path="/login" element={<Login />} />
+      <Route path="/login/:clubSlug" element={<Login />} />
+      <Route
+        element={
+          <ProtectedRoute>
+            <ClubLayout />
+          </ProtectedRoute>
+        }
+      >
+        <Route path="/dashboard" element={<Dashboard />} />
+        <Route path="/members" element={<Members />} />
+        <Route path="/members/:id" element={<Members />} />
+        <Route
+          path="/reports"
+          element={
+            <ProtectedRoute adminOnly>
+              <Suspense fallback={<ReportsFallback />}>
+                <Reports />
+              </Suspense>
+            </ProtectedRoute>
+          }
+        />
+        <Route path="/admin" element={<AdminRootRedirect />} />
+        <Route
+          path="/admin/staff"
+          element={
+            <ProtectedRoute adminOnly>
+              <DemoRestrictedRoute fallback="/admin/activity"><AdminStaff /></DemoRestrictedRoute>
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/admin/activity"
+          element={
+            <ProtectedRoute adminOnly>
+              <AdminActivity />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/admin/webhooks"
+          element={
+            <ProtectedRoute adminOnly>
+              <DemoRestrictedRoute fallback="/admin/activity"><AdminWebhooks /></DemoRestrictedRoute>
+            </ProtectedRoute>
+          }
+        />
+        <Route path="/settings" element={<Navigate to={PRICING_SETTINGS} replace />} />
+        <Route
+          path={PRICING_SETTINGS}
+          element={
+            <ProtectedRoute adminOnly>
+              <DemoRestrictedRoute fallback="/admin/activity"><PricingSettings /></DemoRestrictedRoute>
+            </ProtectedRoute>
+          }
+        />
+      </Route>
+      <Route
+        element={
+          <ProtectedRoute platformOnly>
+            <PlatformLayout />
+          </ProtectedRoute>
+        }
+      >
+        <Route path="/platform/clubs" element={<PlatformClubs />} />
+      </Route>
+      <Route path="*" element={<RootRedirect />} />
+    </Routes>
+);
+
+/** Shown when a page crashes. Without it the router prints the error's code details to the visitor. */
+const PageCrashed = () => (
+  <main role="alert" className="flex min-h-screen flex-col items-center justify-center gap-3 bg-background px-4 text-center">
+    <h1 className="font-display text-2xl font-semibold tracking-title">This page stopped working</h1>
+    <p className="text-sm text-muted-foreground">Reload the page to try again.</p>
+    <Button onClick={() => window.location.reload()}>Reload page</Button>
+  </main>
+);
+
+// One catch-all route holds the app's own routes. Only this kind of router can ask before leaving a page.
+const router = createBrowserRouter([{ path: "*", element: <AppRoutes />, errorElement: <PageCrashed /> }]);
+
 function App() {
   return (
     <QueryClientProvider client={queryClient}>
       <AuthProvider>
         <UiPrefsProvider>
           <LazyMotion features={domAnimation} strict>
-            <BrowserRouter>
-              <Routes>
-                <Route path="/" element={<Landing />} />
-                <Route path="/demo" element={<Demo />} />
-                <Route path="/demo/:clubId/dashboard" element={<DemoDashboard />} />
-                <Route path="/login" element={<Login />} />
-                <Route path="/login/:clubSlug" element={<Login />} />
-                <Route
-                  element={
-                    <ProtectedRoute>
-                      <ClubLayout />
-                    </ProtectedRoute>
-                  }
-                >
-                  <Route path="/dashboard" element={<Dashboard />} />
-                  <Route path="/members" element={<Members />} />
-                  <Route path="/members/:id" element={<Members />} />
-                  <Route
-                    path="/reports"
-                    element={
-                      <ProtectedRoute adminOnly>
-                        <Suspense fallback={<ReportsFallback />}>
-                          <Reports />
-                        </Suspense>
-                      </ProtectedRoute>
-                    }
-                  />
-                  <Route path="/admin" element={<AdminRootRedirect />} />
-                  <Route
-                    path="/admin/staff"
-                    element={
-                      <ProtectedRoute adminOnly>
-                        <DemoRestrictedRoute fallback="/admin/activity"><AdminStaff /></DemoRestrictedRoute>
-                      </ProtectedRoute>
-                    }
-                  />
-                  <Route
-                    path="/admin/activity"
-                    element={
-                      <ProtectedRoute adminOnly>
-                        <AdminActivity />
-                      </ProtectedRoute>
-                    }
-                  />
-                  <Route
-                    path="/admin/webhooks"
-                    element={
-                      <ProtectedRoute adminOnly>
-                        <DemoRestrictedRoute fallback="/admin/activity"><AdminWebhooks /></DemoRestrictedRoute>
-                      </ProtectedRoute>
-                    }
-                  />
-                </Route>
-                <Route
-                  element={
-                    <ProtectedRoute platformOnly>
-                      <PlatformLayout />
-                    </ProtectedRoute>
-                  }
-                >
-                  <Route path="/platform/clubs" element={<PlatformClubs />} />
-                </Route>
-                <Route path="*" element={<RootRedirect />} />
-              </Routes>
-            </BrowserRouter>
+            <RouterProvider router={router} />
             <Toaster richColors position="top-center" style={TOAST_COLORS} />
           </LazyMotion>
         </UiPrefsProvider>

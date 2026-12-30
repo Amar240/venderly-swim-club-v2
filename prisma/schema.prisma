@@ -47,8 +47,43 @@ model Club {
   persons            Person[]
   checkinEvents      CheckinEvent[]
   guestPassPurchases GuestPassPurchase[]
+  settings           ClubSettings?
+  settingsChanges    ClubSettingsChange[]
 
   @@map("clubs")
+}
+
+model ClubSettings {
+  id                   String   @id @default(uuid())
+  clubId               String   @unique @map("club_id")
+  seasonYear           Int      @map("season_year")
+  adultPriceCents      Int      @map("adult_price_cents")
+  childPriceCents      Int      @map("child_price_cents")
+  childMaxAge          Int      @map("child_max_age")
+  maxMembers           Int      @map("max_members")
+  babysitterPriceCents Int      @map("babysitter_price_cents")
+  babysitterLimit      Int      @map("babysitter_limit")
+  guestPassAdultCents  Int      @map("guest_pass_adult_cents")
+  guestPassChildCents  Int      @map("guest_pass_child_cents")
+  updatedByStaffId     String?  @map("updated_by_staff_id")
+  createdAt            DateTime @default(now()) @map("created_at")
+  updatedAt            DateTime @updatedAt @map("updated_at")
+  club                 Club     @relation(fields: [clubId], references: [id], onDelete: Cascade)
+
+  @@map("club_settings")
+}
+
+model ClubSettingsChange {
+  id        String   @id @default(uuid())
+  clubId    String   @map("club_id")
+  staffId   String   @map("staff_id")
+  before    Json?
+  after     Json
+  createdAt DateTime @default(now()) @map("created_at")
+  club      Club     @relation(fields: [clubId], references: [id], onDelete: Cascade)
+
+  @@index([clubId, createdAt])
+  @@map("club_settings_changes")
 }
 
 model Staff {

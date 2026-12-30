@@ -12,6 +12,7 @@ import {
   listWebhookEvents,
   replayWebhookEventHandler
 } from "../handlers/adminWebhooks";
+import { getPricingSettings, savePricingSettings } from "../handlers/clubSettings";
 import { adminAuth } from "../middleware/adminAuth";
 import { jwtAuth } from "../middleware/jwtAuth";
 import { blockDemoFeature } from "../middleware/demoFeatureGuard";
@@ -27,6 +28,8 @@ adminRouter.patch("/staff/:id", blockDemoFeature, updateStaff);
 adminRouter.delete("/staff/:id", blockDemoFeature, deactivateStaff);
 adminRouter.get("/activity", listActivity);
 adminRouter.get("/edits", listEditActivity);
+adminRouter.get("/settings/pricing", blockDemoFeature, getPricingSettings);
+adminRouter.put("/settings/pricing", blockDemoFeature, savePricingSettings);
 adminRouter.get("/webhooks", listWebhookEvents);
 adminRouter.get("/webhooks/:id", getWebhookEvent);
 adminRouter.post("/webhooks/:id/replay", replayWebhookEventHandler);

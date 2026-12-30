@@ -18,7 +18,7 @@ const labels = (groups: ReturnType<typeof getClubNavGroups>) =>
 describe("club dashboard menu", () => {
   const fullMenu = [
     ["Pool", ["Today", "Members"]],
-    ["Club", ["Reports", "Staff", "Activity", "Form submissions"]]
+    ["Club", ["Reports", "Staff", "Activity", "Form submissions", "Settings"]]
   ];
 
   it.each([

@@ -638,3 +638,31 @@ export const fetchMemberships = async (params: { q?: string; tier?: string }): P
   const response = await api.get<MembershipsResponse>("/memberships", { params });
   return response.data;
 };
+
+export interface PricingInput {
+  seasonYear: number;
+  adultPriceCents: number;
+  childPriceCents: number;
+  childMaxAge: number;
+  maxMembers: number;
+  babysitterPriceCents: number;
+  babysitterLimit: number;
+  guestPassAdultCents: number;
+  guestPassChildCents: number;
+}
+
+export interface ClubPricing extends PricingInput {
+  updatedAt: string;
+  updatedByName: string | null;
+}
+
+/** Null when the club has not set its prices yet. */
+export const fetchPricing = async (): Promise<ClubPricing | null> => {
+  const response = await api.get<{ data: ClubPricing | null }>("/admin/settings/pricing");
+  return response.data.data;
+};
+
+export const savePricing = async (input: PricingInput): Promise<ClubPricing> => {
+  const response = await api.put<{ data: ClubPricing }>("/admin/settings/pricing", input);
+  return response.data.data;
+};

@@ -5,6 +5,7 @@ export type NavGroup = { label: string; items: NavItem[] };
 
 export const CLUB_HOME = "/dashboard";
 export const PLATFORM_HOME = "/platform/clubs";
+export const PRICING_SETTINGS = "/settings/pricing";
 
 type Role = Pick<StaffSession, "role" | "demoAdmin" | "platformAdmin">;
 
@@ -46,7 +47,12 @@ export const getClubNavGroups = (staff: Role | null, householdCount?: number): N
         ...(isAdmin ? [{ label: "Reports", to: "/reports" }] : []),
         ...(isClubAdmin ? [{ label: "Staff", to: "/admin/staff" }] : []),
         ...(isAdmin ? [{ label: "Activity", to: "/admin/activity" }] : []),
-        ...(isClubAdmin ? [{ label: "Form submissions", to: "/admin/webhooks" }] : [])
+        ...(isClubAdmin
+          ? [
+              { label: "Form submissions", to: "/admin/webhooks" },
+              { label: "Settings", to: PRICING_SETTINGS }
+            ]
+          : [])
       ]
     }
   ];
