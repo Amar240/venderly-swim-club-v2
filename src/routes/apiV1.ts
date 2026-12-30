@@ -364,6 +364,7 @@ membersRouter.get("/:id", async (req, res, next) => {
     const [currentGuestsAgg, guestsUsedTodayAgg] = await Promise.all([
       prisma.checkinEvent.aggregate({
         where: {
+          clubId,
           membershipId: person.membership.id,
           isActive: true
         },
@@ -371,6 +372,7 @@ membersRouter.get("/:id", async (req, res, next) => {
       }),
       prisma.checkinEvent.aggregate({
         where: {
+          clubId,
           membershipId: person.membership.id,
           eventType: "check_in",
           checkedInAt: {

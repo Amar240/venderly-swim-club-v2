@@ -51,7 +51,7 @@ describe("Platform clubs API (integration)", () => {
     await prisma.staff.update({ where: { id: platformAdmin.id }, data: { isPlatformAdmin: true } });
     platformAdminId = platformAdmin.id;
     platformToken = signStaffToken(platformAdmin, { platformAdmin: true, amr: "password+email_code" }).token;
-    clubAdminToken = loginToken(await seedStaff({ clubId: homeClubId, email: "club@example.com", pin: "2026", role: "ADMIN" }));
+    clubAdminToken = loginToken(await seedStaff({ clubId: homeClubId, email: "club@example.com", pin: "202658", role: "ADMIN" }));
   });
 
   afterEach(() => {
@@ -166,8 +166,8 @@ describe("Platform clubs API (integration)", () => {
   it("gives the new admin no usable PIN", async () => {
     const created = await call("post", "/clubs", newClub);
     const { passwordHash } = await prisma.staff.findUniqueOrThrow({ where: { id: created.body.data.admin.id } });
-    // All 10,000 PINs would take minutes to hash, so check a sample directly and through login.
-    const pins = ["0000", "1111", "1234", "4321", "5678", "9999"];
+    // All one million PINs would take minutes to hash, so check a sample directly and through login.
+    const pins = ["000058", "111158", "123458", "432158", "567858", "999958"];
 
     expect(await Promise.all(pins.map((pin) => bcrypt.compare(pin, passwordHash)))).not.toContain(true);
 
@@ -177,7 +177,7 @@ describe("Platform clubs API (integration)", () => {
       const login = await request(app)
         .post("/api/v1/auth/login")
         .set("X-Forwarded-For", `10.4.0.${index + 1}`)
-        .send({ pin });
+        .send({ clubSlug: newClub.slug, pin });
       expect(login.status).toBe(401);
     }
   });
@@ -185,8 +185,8 @@ describe("Platform clubs API (integration)", () => {
   it("lists only that club's admins, oldest first, with no secret fields", async () => {
     const created = await call("post", "/clubs", newClub);
     const { club, admin } = created.body.data;
-    await seedStaff({ clubId: club.id, email: "guard@example.com", pin: "3131", role: "STAFF" });
-    const former = await seedStaff({ clubId: club.id, name: "Former Admin", email: "former@example.com", pin: "4141", role: "ADMIN" });
+    await seedStaff({ clubId: club.id, email: "guard@example.com", pin: "313158", role: "STAFF" });
+    const former = await seedStaff({ clubId: club.id, name: "Former Admin", email: "former@example.com", pin: "414158", role: "ADMIN" });
     await prisma.staff.update({
       where: { id: former.id },
       data: { isActive: false, createdAt: new Date(Date.now() + 60_000) }
@@ -255,6 +255,29 @@ describe("Platform clubs API (integration)", () => {
     expect((await call("post", `/clubs/${club.id}/admins/${other.body.data.admin.id}/resend-invite`)).status).toBe(200);
     await prisma.platformAuditLog.updateMany({ data: { createdAt: new Date(Date.now() - 61 * 60 * 1000) } });
     expect((await resend()).status).toBe(200);
+  });
+
+  it("does not count a resend that could not be sent, but still records it", async () => {
+    const created = await call("post", "/clubs", newClub);
+    const { club, admin } = created.body.data;
+    const resend = () => call("post", `/clubs/${club.id}/admins/${admin.id}/resend-invite`);
+
+    sendMailMock.mockRejectedValue(new Error("SES is down"));
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      expect((await resend()).body.data.inviteSent).toBe(false);
+    }
+    expect(await prisma.platformAuditLog.count({ where: { action: "club.admin_invite_resend_failed" } })).toBe(3);
+
+    sendMailMock.mockResolvedValue(undefined);
+    for (let attempt = 0; attempt < 3; attempt += 1) expect((await resend()).status).toBe(200);
+    expect((await resend()).status).toBe(429);
+  });
+
+  it("refuses a platform admin whose home club has been closed", async () => {
+    expect((await call("get", "/clubs")).status).toBe(200);
+    await prisma.club.update({ where: { id: homeClubId }, data: { isActive: false } });
+
+    expect((await call("get", "/clubs")).status).toBe(403);
   });
 
   it("does not resend to an admin of a different club or an inactive admin", async () => {

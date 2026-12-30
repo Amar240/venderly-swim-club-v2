@@ -9,6 +9,7 @@ import { HttpError } from "../middleware/errorHandler";
 import type { StaffResponse } from "../middleware/jwtAuth";
 
 const RESEND_ACTION = "club.admin_invite_resend";
+const RESEND_FAILED_ACTION = "club.admin_invite_resend_failed";
 const MAX_RESENDS_PER_WINDOW = 3;
 const RESEND_WINDOW_MS = 60 * 60 * 1000;
 
@@ -247,7 +248,7 @@ export const resendAdminInvite: RequestHandler = async (req, res, next) => {
     const actorStaffId = (res as StaffResponse).locals.staff.id;
     const { id: clubId, staffId } = clubAdminParamsSchema.parse(req.params);
 
-    const { club, inviterName, ...admin } = await prisma.$transaction(async (tx) => {
+    const { club, inviterName, auditLogId, ...admin } = await prisma.$transaction(async (tx) => {
       // Lock the row so simultaneous requests cannot all pass the count below.
       await tx.$queryRaw`SELECT id FROM staff WHERE id = ${staffId} FOR UPDATE`;
       const admin = await tx.staff.findFirst({
@@ -272,16 +273,17 @@ export const resendAdminInvite: RequestHandler = async (req, res, next) => {
         );
       }
 
-      await tx.platformAuditLog.create({
+      const auditLog = await tx.platformAuditLog.create({
         data: {
           actorStaffId,
           action: RESEND_ACTION,
           targetType: "staff",
           targetId: staffId,
           metadata: { slug: admin.club.slug, adminEmail: admin.email }
-        }
+        },
+        select: { id: true }
       });
-      return { ...admin, inviterName: await getInviterName(tx, actorStaffId) };
+      return { ...admin, auditLogId: auditLog.id, inviterName: await getInviterName(tx, actorStaffId) };
     });
 
     const inviteSent = await sendAdminInvite({
@@ -291,6 +293,11 @@ export const resendAdminInvite: RequestHandler = async (req, res, next) => {
       clubName: club.name,
       inviterName
     });
+
+    // The row was saved first to hold a place in the limit. Under this name it no longer counts.
+    if (!inviteSent) {
+      await prisma.platformAuditLog.update({ where: { id: auditLogId }, data: { action: RESEND_FAILED_ACTION } });
+    }
 
     res.json({ status: "ok", data: { admin, inviteSent } });
   } catch (error) {

@@ -91,7 +91,7 @@ export const seedMembership = async (input: SeedMembershipInput) => {
 };
 
 export const seedStaff = async (input: SeedStaffInput) => {
-  const passwordHash = await bcrypt.hash(input.pin ?? "1234", 4);
+  const passwordHash = await bcrypt.hash(input.pin ?? "123458", 4);
 
   return prisma.staff.create({
     data: {

@@ -76,7 +76,7 @@ re-checked against the database on every platform request.
 - **Venderly Admin (new):** ClubsList, CreateClub, ClubDetail (grant access).
 - **Club dashboard (existing + new):**
   - **Settings** (new): pricing & add-ons editor — the config.
-  - **Login** (change): PIN <-> email/password toggle.
+  - **Login** (change): `/login` is admin email sign-in; `/login/:clubSlug` adds that club's 6-digit staff PIN keypad.
   - **Parties**, **Lifeguard view**, **Finance filters** (new — Wave 2).
   - Existing: Dashboard, Members, Reports, AdminStaff, AdminActivity.
 

@@ -460,7 +460,7 @@ export const manualCheckin: RequestHandler = async (req, res, next) => {
     }
 
     const existingActive = await prisma.checkinEvent.findFirst({
-      where: { personId: person.id, isActive: true },
+      where: { clubId, personId: person.id, isActive: true },
       select: { id: true }
     });
 
@@ -475,10 +475,11 @@ export const manualCheckin: RequestHandler = async (req, res, next) => {
     }
 
     const activeMembershipCheckins = await prisma.checkinEvent.count({
-      where: { membershipId: person.membershipId, isActive: true }
+      where: { clubId, membershipId: person.membershipId, isActive: true }
     });
     const totalActivePersons = await prisma.person.count({
       where: {
+        clubId,
         membershipId: person.membershipId,
         status: "ACTIVE"
       }

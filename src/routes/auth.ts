@@ -1,11 +1,12 @@
 import { setTimeout as delay } from "node:timers/promises";
-import { Router, type Request } from "express";
+import { Router } from "express";
 import bcrypt from "bcrypt";
 import { z } from "zod";
+import { getDemoStatus, isDemoStaffEmail } from "../lib/demoAccess";
 import { prisma } from "../lib/prisma";
+import { getClientIp, limitFailures, type LimitKey, reserveAttempt } from "../lib/signInLimits";
 import { createDemoRateLimit } from "../middleware/demoRateLimit";
 import { HttpError } from "../middleware/errorHandler";
-import { isDemoStaffEmail } from "./demoAdminSession";
 import {
   assertLoginCodesConfigured,
   consumeLoginCode,
@@ -19,101 +20,83 @@ import {
 import { readChallengeToken, readSetupToken, signChallengeToken, signSetupToken } from "../lib/signInTokens";
 import { sessionClubSelect, signStaffToken } from "../lib/staffTokens";
 
-const MAX_FAILED_LOGIN_ATTEMPTS = 5;
-const LOGIN_ATTEMPT_WINDOW_MS = 15 * 60 * 1000;
-
-const loginAttempts = new Map<string, { count: number; resetAt: number }>();
-
+const clubSlugSchema = z.string().trim().toLowerCase().min(1).max(100);
+const clubParamsSchema = z.object({ slug: clubSlugSchema });
 const loginSchema = z.object({
-  pin: z.string().regex(/^\d{4}$/, "PIN must be exactly 4 digits")
+  clubSlug: clubSlugSchema,
+  pin: z.string().regex(/^\d{6}$/, "The PIN must be exactly 6 digits")
 });
 
-const getLoginAttemptKey = (req: Request): string => req.ip || req.socket.remoteAddress || "unknown";
+const tooManyPinAttempts = (): HttpError =>
+  new HttpError(429, "TOO_MANY_ATTEMPTS", "Too many failed PIN attempts. Please wait 15 minutes and try again.");
 
-const isRateLimited = (key: string, now: number): boolean => {
-  const attempts = loginAttempts.get(key);
+const clubLookupLimit = createDemoRateLimit({
+  max: 120,
+  windowMs: 15 * 60 * 1000,
+  createError: () => new HttpError(429, "TOO_MANY_REQUESTS", "Too many requests. Please wait 15 minutes and try again.")
+});
 
-  if (!attempts) {
-    return false;
-  }
+/** The club, unless it is closed or is a demo that has ended. */
+const findOpenClub = async (slug: string) => {
+  const club = await prisma.club.findFirst({ where: { slug, isActive: true }, select: sessionClubSelect });
+  if (!club) return null;
 
-  if (attempts.resetAt <= now) {
-    loginAttempts.delete(key);
-    return false;
-  }
-
-  return attempts.count >= MAX_FAILED_LOGIN_ATTEMPTS;
+  const demo = await getDemoStatus(club.id);
+  return demo.isDemo && !demo.expiresAt ? null : { club, demo };
 };
 
-const recordFailedLogin = (key: string, now: number): void => {
-  const attempts = loginAttempts.get(key);
+const findStaffByPin = async (clubSlug: string, pin: string) => {
+  const found = await findOpenClub(clubSlug);
+  if (!found) return null;
 
-  if (!attempts || attempts.resetAt <= now) {
-    loginAttempts.set(key, { count: 1, resetAt: now + LOGIN_ATTEMPT_WINDOW_MS });
-    return;
+  const activeStaff = await prisma.staff.findMany({
+    where: { clubId: found.club.id, isActive: true },
+    orderBy: { createdAt: "asc" },
+    select: { id: true, clubId: true, email: true, passwordHash: true, name: true, role: true }
+  });
+
+  for (const { passwordHash, ...staff } of activeStaff) {
+    if (await bcrypt.compare(pin, passwordHash)) {
+      // A demo account must never get a full session, even if its demo record is gone.
+      return isDemoStaffEmail(staff.email) && !found.demo.isDemo ? null : { staff, ...found };
+    }
   }
-
-  loginAttempts.set(key, { count: attempts.count + 1, resetAt: attempts.resetAt });
+  return null;
 };
 
 export const authRouter = Router();
 
+// Public: the sign-in page shows the club's name before anyone signs in.
+authRouter.get("/clubs/:slug", clubLookupLimit, async (req, res, next) => {
+  try {
+    const { slug } = clubParamsSchema.parse(req.params);
+    const found = await findOpenClub(slug);
+    if (!found) throw new HttpError(404, "CLUB_NOT_FOUND", "Club was not found");
+
+    res.json({ status: "ok", data: { club: { name: found.club.name, slug: found.club.slug } } });
+  } catch (error) {
+    next(error);
+  }
+});
+
 authRouter.post("/login", async (req, res, next) => {
   try {
-    const { pin } = loginSchema.parse(req.body);
-    const attemptKey = getLoginAttemptKey(req);
-    const now = Date.now();
+    const { clubSlug, pin } = loginSchema.parse(req.body);
+    const signedIn = await limitFailures(
+      [
+        { scope: "pin.ip", key: getClientIp(req) },
+        { scope: "pin.club", key: clubSlug }
+      ],
+      tooManyPinAttempts,
+      () => findStaffByPin(clubSlug, pin)
+    );
+    if (!signedIn) throw new HttpError(401, "INVALID_PIN", "Invalid PIN");
 
-    if (isRateLimited(attemptKey, now)) {
-      throw new HttpError(429, "TOO_MANY_ATTEMPTS", "Too many failed PIN attempts. Please try again later.");
-    }
-
-    // PIN login scans active staff of all active clubs (multi-club ready);
-    // the issued JWT carries the matched staff member's own clubId.
-    const activeStaff = await prisma.staff.findMany({
-      where: {
-        isActive: true,
-        club: { isActive: true }
-      },
-      orderBy: { createdAt: "asc" },
-      select: {
-        id: true,
-        clubId: true,
-        email: true,
-        passwordHash: true,
-        name: true,
-        role: true,
-        club: { select: sessionClubSelect }
-      }
-    });
-
-    let staff = null;
-
-    for (const candidate of activeStaff) {
-      if (await bcrypt.compare(pin, candidate.passwordHash)) {
-        staff = candidate;
-        break;
-      }
-    }
-
-    if (!staff) {
-      recordFailedLogin(attemptKey, now);
-      throw new HttpError(401, "INVALID_PIN", "Invalid PIN");
-    }
-
-    loginAttempts.delete(attemptKey);
-
-    const demoProspect = isDemoStaffEmail(staff.email)
-      ? await prisma.prospect.findFirst({
-          where: { clubId: staff.clubId, expiresAt: { gt: new Date() } },
-          select: { expiresAt: true }
-        })
-      : null;
-    const demoAdmin = Boolean(demoProspect);
+    const { staff, club, demo } = signedIn;
     const signed = signStaffToken(staff, {
       amr: "pin",
-      demoAdmin,
-      expiresAt: demoProspect?.expiresAt,
+      demoAdmin: demo.isDemo,
+      expiresAt: (demo.isDemo && demo.expiresAt) || undefined,
       maxLifetimeSeconds: 8 * 60 * 60
     });
 
@@ -121,15 +104,8 @@ authRouter.post("/login", async (req, res, next) => {
       status: "ok",
       data: {
         token: signed.token,
-        staff: {
-          id: staff.id,
-          clubId: staff.clubId,
-          email: staff.email,
-          name: staff.name,
-          role: staff.role,
-          ...(demoAdmin ? { demoAdmin: true } : {})
-        },
-        club: staff.club
+        staff: { ...staff, ...(demo.isDemo ? { demoAdmin: true } : {}) },
+        club
       }
     });
   } catch (error) {
@@ -137,7 +113,6 @@ authRouter.post("/login", async (req, res, next) => {
   }
 });
 
-const CODE_REQUEST_WINDOW_MS = 15 * 60 * 1000;
 const CODE_REQUEST_RESPONSE_MS = 1_000;
 
 const emailSchema = z.string().trim().toLowerCase().email("Enter a valid email address");
@@ -155,17 +130,8 @@ const setupPasswordSchema = z.object({ setupToken: z.string().min(1), newPasswor
 const tooManyCodeRequests = (): HttpError =>
   new HttpError(429, "TOO_MANY_CODE_REQUESTS", "Too many codes were requested. Please wait 15 minutes and try again.");
 
-const codeRequestsPerIp = createDemoRateLimit({
-  max: 10,
-  windowMs: CODE_REQUEST_WINDOW_MS,
-  createError: tooManyCodeRequests
-});
-const codeRequestsPerEmail = createDemoRateLimit({
-  max: 3,
-  windowMs: CODE_REQUEST_WINDOW_MS,
-  getKey: (req) => requestCodeSchema.parse(req.body).email,
-  createError: tooManyCodeRequests
-});
+const tooManySignInAttempts = (): HttpError =>
+  new HttpError(429, "TOO_MANY_ATTEMPTS", "Too many failed attempts. Please wait 15 minutes and try again.");
 
 // One error for every failed step, so callers cannot tell which check failed.
 const signInFailed = (): HttpError =>
@@ -187,10 +153,13 @@ const createEmailSession = (staff: SignInStaff, amr: "email_code" | "password+em
   };
 };
 
-authRouter.post("/email/request", codeRequestsPerIp, codeRequestsPerEmail, async (req, res, next) => {
+authRouter.post("/email/request", async (req, res, next) => {
   try {
     const { email } = requestCodeSchema.parse(req.body);
     assertLoginCodesConfigured();
+    // Counted one at a time, so requests refused for the email still count against the address.
+    await reserveAttempt([{ scope: "code_request.ip", key: getClientIp(req) }], tooManyCodeRequests);
+    await reserveAttempt([{ scope: "code_request.email", key: email }], tooManyCodeRequests);
 
     // Answer after a fixed wait, not when the work ends: a slower reply would reveal a real account.
     if (!isDemoStaffEmail(email)) void sendLoginCode(email);
@@ -205,7 +174,11 @@ authRouter.post("/email/request", codeRequestsPerIp, codeRequestsPerEmail, async
 authRouter.post("/email/verify", async (req, res, next) => {
   try {
     const { email, code } = verifyCodeSchema.parse(req.body);
-    const accepted = await consumeLoginCode(email, code);
+    const accepted = await limitFailures(
+      [{ scope: "code_verify.ip", key: getClientIp(req) }],
+      tooManySignInAttempts,
+      () => consumeLoginCode(email, code)
+    );
     if (!accepted) throw signInFailed();
 
     const { staff, loginCodeId } = accepted;
@@ -229,7 +202,12 @@ authRouter.post("/password/verify", async (req, res, next) => {
   try {
     const { challengeToken, password } = verifyPasswordSchema.parse(req.body);
     const challenge = readChallengeToken(challengeToken);
-    const staff = challenge && (await consumePasswordChallenge(challenge, password));
+    const keys: LimitKey[] = [{ scope: "password_verify.ip", key: getClientIp(req) }];
+    if (challenge) keys.push({ scope: "password_verify.account", key: challenge.staffId });
+
+    const staff = await limitFailures(keys, tooManySignInAttempts, async () =>
+      challenge ? consumePasswordChallenge(challenge, password) : null
+    );
     if (!staff) throw signInFailed();
 
     res.json({ status: "ok", data: createEmailSession(staff, "password+email_code") });

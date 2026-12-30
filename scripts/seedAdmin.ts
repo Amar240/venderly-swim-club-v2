@@ -25,7 +25,7 @@ const main = async (): Promise<void> => {
       name: "Wedgewood Admin",
       role: "ADMIN",
       isActive: true,
-      passwordHash: await bcrypt.hash("1234", 10)
+      passwordHash: await bcrypt.hash("987610", 10)
     }
   });
 

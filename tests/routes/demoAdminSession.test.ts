@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { demoStaffEmailCandidates, isDemoStaffEmail } from "../../src/routes/demoAdminSession";
+import { isDemoStaffEmail } from "../../src/lib/demoAccess";
+import { demoStaffEmailCandidates } from "../../src/routes/demoAdminSession";
 
 describe("demo staff email synthesis", () => {
   it("creates short and full plus-addressed candidates", () => {

@@ -1,7 +1,32 @@
 import { randomInt } from "node:crypto";
 import bcrypt from "bcrypt";
+import { z } from "zod";
 import { prisma } from "./prisma";
 import { HttpError } from "../middleware/errorHandler";
+
+export const PIN_LENGTH = 6;
+
+// The keypad's digits in order, with 0 at both ends.
+const RUN_UP = "01234567890";
+const RUN_DOWN = "09876543210";
+
+/** Says why a PIN cannot be used, or null when it can. The Staff page applies the same rule in frontend/src/lib/pins.ts. */
+export const getPinProblem = (pin: string): string | null => {
+  if (!/^\d{6}$/.test(pin)) return "The PIN must be exactly 6 digits.";
+  if (/^(\d)\1+$/.test(pin)) {
+    return "This PIN is too easy to guess because it repeats the same digit. Choose a different one.";
+  }
+  if (RUN_UP.includes(pin) || RUN_DOWN.includes(pin)) {
+    return "This PIN is too easy to guess because its digits are in order. Choose a different one.";
+  }
+  return null;
+};
+
+/** For choosing a PIN. Signing in checks the length only, so an easy PIN is simply a wrong one. */
+export const newPinSchema = z.string().superRefine((pin, context) => {
+  const problem = getPinProblem(pin);
+  if (problem) context.addIssue({ code: z.ZodIssueCode.custom, message: problem });
+});
 
 export type StaffPinRecord = {
   id: string;
@@ -21,14 +46,19 @@ export const findActivePinConflict = async (
   return null;
 };
 
-const listActivePinRecords = (): Promise<StaffPinRecord[]> =>
+const listActivePinRecords = (clubId: string): Promise<StaffPinRecord[]> =>
   prisma.staff.findMany({
-    where: { isActive: true },
+    where: { clubId, isActive: true },
     select: { id: true, passwordHash: true }
   });
 
-export const assertActivePinAvailable = async (pin: string, excludeStaffId?: string): Promise<void> => {
-  const conflict = await findActivePinConflict(pin, await listActivePinRecords(), excludeStaffId);
+/** Looks inside one club only: a clash with another club would reveal that club's PIN. */
+export const assertActivePinAvailable = async (
+  clubId: string,
+  pin: string,
+  excludeStaffId?: string
+): Promise<void> => {
+  const conflict = await findActivePinConflict(pin, await listActivePinRecords(clubId), excludeStaffId);
   if (conflict) {
     throw new HttpError(409, "PIN_TAKEN", "PIN is already assigned to another active staff member");
   }
@@ -36,11 +66,12 @@ export const assertActivePinAvailable = async (pin: string, excludeStaffId?: str
 
 export const hashStaffPin = (pin: string): Promise<string> => bcrypt.hash(pin, 10);
 
-export const generateUniqueStaffPin = async (): Promise<{ pin: string; passwordHash: string }> => {
-  const activeStaff = await listActivePinRecords();
+export const generateUniqueStaffPin = async (clubId: string): Promise<{ pin: string; passwordHash: string }> => {
+  const activeStaff = await listActivePinRecords(clubId);
 
   for (let attempt = 0; attempt < 100; attempt += 1) {
-    const pin = randomInt(0, 10_000).toString().padStart(4, "0");
+    const pin = randomInt(0, 10 ** PIN_LENGTH).toString().padStart(PIN_LENGTH, "0");
+    if (getPinProblem(pin)) continue;
     if (!(await findActivePinConflict(pin, activeStaff))) {
       return { pin, passwordHash: await hashStaffPin(pin) };
     }

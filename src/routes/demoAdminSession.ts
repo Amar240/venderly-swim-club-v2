@@ -32,8 +32,6 @@ export const demoStaffEmailCandidates = (email: string, clubId: string): string[
   ];
 };
 
-export const isDemoStaffEmail = (email: string): boolean => /\+demo-[a-f0-9]{12,}@/i.test(email);
-
 export const demoAdminSessionRouter = Router();
 
 demoAdminSessionRouter.get("/capabilities", (_req, res) => {
@@ -75,7 +73,7 @@ demoAdminSessionRouter.post("/:clubId/admin-session", sessionRateLimit, async (r
     let tempPin: string | null = null;
 
     if (!staff) {
-      const generated = await generateUniqueStaffPin();
+      const generated = await generateUniqueStaffPin(clubId);
       for (const email of emailCandidates) {
         try {
           staff = await prisma.staff.create({

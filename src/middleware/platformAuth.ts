@@ -18,10 +18,10 @@ export const platformAuth: RequestHandler = async (_req, res, next) => {
     // The token can outlive a revoked flag by hours, so the database decides.
     const currentStaff = await prisma.staff.findUnique({
       where: { id: staff.id },
-      select: { isActive: true, isPlatformAdmin: true }
+      select: { isActive: true, isPlatformAdmin: true, club: { select: { isActive: true } } }
     });
 
-    if (currentStaff?.isActive !== true || currentStaff.isPlatformAdmin !== true) {
+    if (!currentStaff?.isActive || !currentStaff.isPlatformAdmin || !currentStaff.club.isActive) {
       throw platformAdminRequired();
     }
   } catch (error) {

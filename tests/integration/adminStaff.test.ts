@@ -20,8 +20,8 @@ describe("Admin staff CRUD (integration)", () => {
     createdStaffIds = [];
     const club = await seedClub();
     clubId = club.id;
-    const admin = await seedStaff({ clubId, name: "Admin", email: "admin@example.com", pin: "1234", role: "ADMIN" });
-    const staff = await seedStaff({ clubId, name: "Front Desk", email: "desk@example.com", pin: "2026", role: "STAFF" });
+    const admin = await seedStaff({ clubId, name: "Admin", email: "admin@example.com", pin: "123458", role: "ADMIN" });
+    const staff = await seedStaff({ clubId, name: "Front Desk", email: "desk@example.com", pin: "202658", role: "STAFF" });
     createdStaffIds.push(admin.id, staff.id);
     adminId = admin.id;
     adminToken = loginToken(admin);
@@ -58,15 +58,15 @@ describe("Admin staff CRUD (integration)", () => {
     const response = await request(app)
       .post("/api/v1/admin/staff")
       .set("Authorization", `Bearer ${adminToken}`)
-      .send({ name: "Lifeguard", email: "guard@example.com", pin: "5678", role: "STAFF" });
+      .send({ name: "Lifeguard", email: "guard@example.com", pin: "567858", role: "STAFF" });
 
     expect(response.status).toBe(201);
     expect(response.body.staff).toMatchObject({ name: "Lifeguard", role: "STAFF", isActive: true });
 
     const created = await prisma.staff.findUniqueOrThrow({ where: { email: "guard@example.com" } });
     createdStaffIds.push(created.id);
-    expect(created.passwordHash).not.toBe("5678"); // never plaintext
-    expect(await bcrypt.compare("5678", created.passwordHash)).toBe(true);
+    expect(created.passwordHash).not.toBe("567858"); // never plaintext
+    expect(await bcrypt.compare("567858", created.passwordHash)).toBe(true);
   });
 
   it("rejects a duplicate PIN with 409 PIN_TAKEN", async () => {
@@ -74,11 +74,53 @@ describe("Admin staff CRUD (integration)", () => {
     const response = await request(app)
       .post("/api/v1/admin/staff")
       .set("Authorization", `Bearer ${adminToken}`)
-      .send({ name: "Copycat", email: "copy@example.com", pin: "2026", role: "STAFF" });
+      .send({ name: "Copycat", email: "copy@example.com", pin: "202658", role: "STAFF" });
 
     expect(response.status).toBe(409);
     expect(response.body.error.code).toBe("PIN_TAKEN");
     expect(await prisma.staff.count()).toBe(2);
+  });
+
+  it("allows a PIN another club uses, so PIN_TAKEN reveals nothing about other clubs", async () => {
+    const otherClub = await prisma.club.create({ data: { name: "Other Club", slug: "other-club" } });
+    const theirs = await seedStaff({ clubId: otherClub.id, email: "theirs@example.com", pin: "739158" });
+    createdStaffIds.push(theirs.id);
+
+    const app = await api();
+    const create = await request(app)
+      .post("/api/v1/admin/staff")
+      .set("Authorization", `Bearer ${adminToken}`)
+      .send({ name: "Guard", email: "guard@example.com", pin: "739158", role: "STAFF" });
+    expect(create.status).toBe(201);
+    createdStaffIds.push(create.body.staff.id);
+
+    const change = await request(app)
+      .patch(`/api/v1/admin/staff/${adminId}`)
+      .set("Authorization", `Bearer ${adminToken}`)
+      .send({ pin: "739158" });
+    expect(change.body.error.code).toBe("PIN_TAKEN"); // Taken by our own guard, not by the other club.
+  });
+
+  it.each([
+    ["2026", "exactly 6 digits"],
+    ["555555", "same digit"],
+    ["123456", "in order"],
+    ["654321", "in order"]
+  ])("refuses to create or change a staff PIN to %s", async (pin, reason) => {
+    const app = await api();
+    const create = await request(app)
+      .post("/api/v1/admin/staff")
+      .set("Authorization", `Bearer ${adminToken}`)
+      .send({ name: "Guard", email: "guard@example.com", pin, role: "STAFF" });
+    const change = await request(app)
+      .patch(`/api/v1/admin/staff/${adminId}`)
+      .set("Authorization", `Bearer ${adminToken}`)
+      .send({ pin });
+
+    for (const response of [create, change]) {
+      expect(response.status).toBe(400);
+      expect(response.body.error.message).toContain(reason);
+    }
   });
 
   it("rotates a staff PIN", async () => {
@@ -88,13 +130,13 @@ describe("Admin staff CRUD (integration)", () => {
     const response = await request(app)
       .patch(`/api/v1/admin/staff/${desk.id}`)
       .set("Authorization", `Bearer ${adminToken}`)
-      .send({ pin: "4321" });
+      .send({ pin: "432158" });
 
     expect(response.status).toBe(200);
 
     const updated = await prisma.staff.findUniqueOrThrow({ where: { id: desk.id } });
-    expect(await bcrypt.compare("4321", updated.passwordHash)).toBe(true);
-    expect(await bcrypt.compare("2026", updated.passwordHash)).toBe(false);
+    expect(await bcrypt.compare("432158", updated.passwordHash)).toBe(true);
+    expect(await bcrypt.compare("202658", updated.passwordHash)).toBe(false);
   });
 
   it("deactivates staff (soft delete)", async () => {

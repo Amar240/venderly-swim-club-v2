@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
+import { ClubSignInLink } from "../components/ClubSignInLink";
 import { Badge } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
 import {
@@ -30,6 +31,7 @@ import {
   TableHeader,
   TableRow
 } from "../components/ui/table";
+import { useAuth } from "../hooks/useAuth";
 import {
   createStaff,
   deactivateStaff,
@@ -37,6 +39,7 @@ import {
   updateStaff,
   type StaffMember
 } from "../lib/api";
+import { getPinProblem, PIN_LENGTH } from "../lib/pins";
 
 const emptyCreateForm = {
   name: "",
@@ -68,6 +71,7 @@ const errorMessage = (error: unknown): string => {
 
 export const AdminStaff = () => {
   const queryClient = useQueryClient();
+  const { club } = useAuth();
   const [createOpen, setCreateOpen] = useState(false);
   const [createForm, setCreateForm] = useState(emptyCreateForm);
   const [pinTarget, setPinTarget] = useState<StaffMember | null>(null);
@@ -131,8 +135,9 @@ export const AdminStaff = () => {
   });
 
   const submitCreate = () => {
-    if (!/^\d{4}$/.test(createForm.pin)) {
-      setInlineError("PIN must be exactly 4 digits.");
+    const problem = getPinProblem(createForm.pin);
+    if (problem) {
+      setInlineError(problem);
       return;
     }
 
@@ -144,8 +149,9 @@ export const AdminStaff = () => {
       return;
     }
 
-    if (!/^\d{4}$/.test(pin)) {
-      setInlineError("PIN must be exactly 4 digits.");
+    const problem = getPinProblem(pin);
+    if (problem) {
+      setInlineError(problem);
       return;
     }
 
@@ -161,13 +167,22 @@ export const AdminStaff = () => {
           <h1 className="text-3xl font-bold text-brand-navy">Staff Management</h1>
           <p className="mt-1 text-sm text-slate-500">Create accounts, rotate PINs, and manage staff access.</p>
         </div>
-        <Button onClick={() => setCreateOpen(true)} className="min-w-36">
+        <Button onClick={() => {
+            setInlineError("");
+            setCreateOpen(true);
+          }} className="min-w-36">
           <Plus className="h-4 w-4" />
           Add staff
         </Button>
       </div>
 
-      {inlineError && (
+      {club ? (
+        <div className="mt-6">
+          <ClubSignInLink clubSlug={club.slug} />
+        </div>
+      ) : null}
+
+      {inlineError && !createOpen && !pinTarget && (
         <div className="mt-4 rounded-md border border-brand-border bg-white px-4 py-3 text-sm font-medium text-brand-danger">
           {inlineError}
         </div>
@@ -189,6 +204,15 @@ export const AdminStaff = () => {
               <TableRow>
                 <TableCell colSpan={5} className="py-10 text-center text-slate-500">
                   Loading staff...
+                </TableCell>
+              </TableRow>
+            ) : staffQuery.isError ? (
+              <TableRow>
+                <TableCell colSpan={5} className="py-10 text-center text-slate-500">
+                  <p>We couldn&apos;t load your staff.</p>
+                  <Button variant="outline" className="mt-3" onClick={() => void staffQuery.refetch()}>
+                    Try again
+                  </Button>
                 </TableCell>
               </TableRow>
             ) : staff.length === 0 ? (
@@ -264,7 +288,7 @@ export const AdminStaff = () => {
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Add staff</DialogTitle>
-            <DialogDescription>Create a staff PIN login for this club.</DialogDescription>
+            <DialogDescription>Choose a {PIN_LENGTH}-digit PIN. Repeated digits and digits in order are not allowed.</DialogDescription>
           </DialogHeader>
           <div className="grid gap-4 py-2">
             <Field label="Name">
@@ -280,7 +304,7 @@ export const AdminStaff = () => {
             <Field label="PIN">
               <Input
                 inputMode="numeric"
-                maxLength={4}
+                maxLength={PIN_LENGTH}
                 value={createForm.pin}
                 onChange={(event) => setCreateForm({ ...createForm, pin: event.target.value.replace(/\D/g, "") })}
               />
@@ -296,6 +320,7 @@ export const AdminStaff = () => {
               </select>
             </Field>
           </div>
+          <DialogError message={inlineError} />
           <DialogFooter>
             <Button variant="outline" onClick={() => setCreateOpen(false)} disabled={createMutation.isPending}>
               Cancel
@@ -311,16 +336,17 @@ export const AdminStaff = () => {
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Edit PIN</DialogTitle>
-            <DialogDescription>Set a new 4-digit PIN for {pinTarget?.name}.</DialogDescription>
+            <DialogDescription>Set a new {PIN_LENGTH}-digit PIN for {pinTarget?.name}. Repeated digits and digits in order are not allowed.</DialogDescription>
           </DialogHeader>
           <Field label="New PIN">
             <Input
               inputMode="numeric"
-              maxLength={4}
+              maxLength={PIN_LENGTH}
               value={pin}
               onChange={(event) => setPin(event.target.value.replace(/\D/g, ""))}
             />
           </Field>
+          <DialogError message={inlineError} />
           <DialogFooter>
             <Button variant="outline" onClick={() => setPinTarget(null)} disabled={updateMutation.isPending}>
               Cancel
@@ -358,9 +384,15 @@ export const AdminStaff = () => {
   );
 };
 
+const DialogError = ({ message }: { message: string }) => (
+  <p role="alert" className="min-h-5 text-sm text-destructive">
+    {message}
+  </p>
+);
+
 const Field = ({ label, children }: { label: string; children: ReactNode }) => (
-  <div className="grid gap-1.5">
-    <Label>{label}</Label>
+  <Label className="grid gap-1.5">
+    {label}
     {children}
-  </div>
+  </Label>
 );

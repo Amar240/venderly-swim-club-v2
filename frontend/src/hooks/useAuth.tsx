@@ -4,10 +4,11 @@ import { postDemoAdminSession, postLogin } from "../lib/api";
 import { authStore, type AuthSession, type SignedInSession } from "../lib/auth";
 import { queryClient } from "../lib/queryClient";
 import { clearDemoCapability, getDemoCapability } from "../lib/demoSession";
+import { forgetPinClub, getSignInPath, rememberPinClub } from "../lib/signInPath";
 
 interface AuthContextValue extends AuthSession {
   isAuthenticated: boolean;
-  login: (pin: string) => Promise<void>;
+  login: (clubSlug: string, pin: string) => Promise<void>;
   startSession: (session: SignedInSession) => void;
   logout: () => void;
   isRestoring: boolean;
@@ -55,11 +56,15 @@ export const AuthProvider = ({ children }: PropsWithChildren) => {
       isAuthenticated: Boolean(session.token),
       isRestoring,
       restoreDemoSession,
-      login: async (pin: string) => {
-        const response = await postLogin(pin);
+      login: async (clubSlug, pin) => {
+        const response = await postLogin(clubSlug, pin);
+        rememberPinClub(response.data.club.slug);
         authStore.setSession(response.data);
       },
-      startSession: (signedIn) => authStore.setSession(signedIn),
+      startSession: (signedIn) => {
+        forgetPinClub();
+        authStore.setSession(signedIn);
+      },
       logout: () => {
         clearDemoCapability();
         authStore.clear();
@@ -87,6 +92,6 @@ export const useLogout = () => {
 
   return () => {
     logout();
-    navigate("/login", { replace: true });
+    navigate(getSignInPath(), { replace: true });
   };
 };

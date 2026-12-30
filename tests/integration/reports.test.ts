@@ -29,14 +29,14 @@ describe("GET /api/v1/reports/summary (integration)", () => {
       name: "Admin",
       email: "admin@example.com",
       role: "ADMIN",
-      pin: "1234"
+      pin: "123458"
     });
     const staff = await seedStaff({
       clubId,
       name: "Staff",
       email: "staff@example.com",
       role: "STAFF",
-      pin: "2026"
+      pin: "202658"
     });
 
     adminToken = loginToken(admin);

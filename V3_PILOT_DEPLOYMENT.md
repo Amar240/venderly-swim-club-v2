@@ -42,7 +42,7 @@ This runbook launches the public landing, upload, and demo dashboard as a separa
 1. Open `/` on desktop and mobile.
 2. Submit `/demo` with the authorization checkbox selected and upload a known CSV fixture.
 3. Confirm the success counts, open the demo dashboard, and choose `Explore the full admin`.
-4. Confirm the restricted staff dashboard opens, the one-time PIN appears in the demo banner, and a browser refresh restores the session automatically.
+4. Confirm the restricted staff dashboard opens, the one-time PIN appears in the demo banner, and a browser refresh restores the session automatically. Open the banner's sign-in link in a private window and confirm the 6-digit PIN works there.
 5. Upload XLSX and the title-row CSV; confirm both load.
 6. Confirm `.numbers`, oversized, over-5,000-row, and over-100-column files show friendly errors.
 7. Confirm a real/non-demo club ID returns `404` from the public overview endpoint.

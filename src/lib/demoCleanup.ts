@@ -2,31 +2,47 @@ import cron from "node-cron";
 import { logger } from "./logger";
 import { runLoginCodeCleanup } from "./loginCodeCleanup";
 import { prisma } from "./prisma";
+import { runSignInLimitCleanup } from "./signInLimits";
 
 const CLEANUP_CRON = "30 3 * * *";
 const CLEANUP_TIME_ZONE = "America/New_York";
 
-export const cleanupExpiredDemos = async (): Promise<number> => {
+const deleteDemo = async (prospect: { id: string; clubId: string | null }): Promise<void> => {
+  await prisma.$transaction(async (tx) => {
+    const { clubId } = prospect;
+    if (clubId) {
+      await tx.ingestionJob.deleteMany({ where: { clubId } });
+      // Edit logs do not go with the club, and they block deleting its staff.
+      await tx.memberEditLog.deleteMany({ where: { OR: [{ clubId }, { staff: { clubId } }] } });
+    }
+    await tx.prospect.delete({ where: { id: prospect.id } });
+    if (clubId) await tx.club.deleteMany({ where: { id: clubId } });
+  });
+};
+
+/** Deletes each expired demo on its own, so one that cannot be deleted does not keep the others. */
+export const cleanupExpiredDemos = async (): Promise<{ deleted: number; failed: number }> => {
   const expired = await prisma.prospect.findMany({
     where: { expiresAt: { lte: new Date() } },
     select: { id: true, clubId: true }
   });
-  const prospectIds = expired.map((prospect) => prospect.id);
-  const clubIds = expired.flatMap((prospect) => (prospect.clubId ? [prospect.clubId] : []));
+  let failed = 0;
 
-  if (prospectIds.length === 0) {
-    logger.info("Demo cleanup completed", { deleted: 0 });
-    return 0;
+  for (const prospect of expired) {
+    try {
+      await deleteDemo(prospect);
+    } catch (error) {
+      failed += 1;
+      logger.error("Expired demo could not be deleted", {
+        clubId: prospect.clubId,
+        reason: error instanceof Error ? error.name : "Unknown error"
+      });
+    }
   }
 
-  await prisma.$transaction([
-    prisma.ingestionJob.deleteMany({ where: { clubId: { in: clubIds } } }),
-    prisma.prospect.deleteMany({ where: { id: { in: prospectIds } } }),
-    prisma.club.deleteMany({ where: { id: { in: clubIds } } })
-  ]);
-
-  logger.info("Demo cleanup completed", { deleted: prospectIds.length });
-  return prospectIds.length;
+  const counts = { deleted: expired.length - failed, failed };
+  logger.info("Demo cleanup completed", counts);
+  return counts;
 };
 
 export const runDemoCleanupJob = async (): Promise<void> => {
@@ -39,6 +55,7 @@ export const runDemoCleanupJob = async (): Promise<void> => {
   }
 
   await runLoginCodeCleanup();
+  await runSignInLimitCleanup();
 };
 
 export const startDemoCleanupJob = (): void => {

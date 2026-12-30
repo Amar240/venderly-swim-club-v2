@@ -263,6 +263,17 @@ model LoginCode {
   @@map("login_codes")
 }
 
+model SignInLimit {
+  scope    String
+  keyHash  String   @map("key_hash")
+  count    Int
+  resetsAt DateTime @map("resets_at")
+
+  @@id([scope, keyHash])
+  @@index([resetsAt])
+  @@map("sign_in_limits")
+}
+
 model Prospect {
   id          String   @id @default(uuid())
   clubName    String   @map("club_name")

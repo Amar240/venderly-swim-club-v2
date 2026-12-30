@@ -580,7 +580,7 @@ describe("demo ingestion (integration)", () => {
       data: { expiresAt: new Date(Date.now() - 1_000) }
     });
 
-    await expect(cleanupExpiredDemos()).resolves.toBe(1);
+    await expect(cleanupExpiredDemos()).resolves.toEqual({ deleted: 1, failed: 0 });
     expect(await prisma.club.findUnique({ where: { id: expired.body.demoClubId } })).toBeNull();
     expect(await prisma.membership.count({ where: { clubId: expired.body.demoClubId } })).toBe(0);
     expect(await prisma.person.count({ where: { clubId: expired.body.demoClubId } })).toBe(0);

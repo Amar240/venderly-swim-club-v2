@@ -6,6 +6,7 @@ import { useAuth } from "../hooks/useAuth";
 import { postResetDemoActivity } from "../lib/api";
 import { BOOKING_URL } from "../lib/marketingLinks";
 import { queryClient } from "../lib/queryClient";
+import { getClubSignInPath } from "../lib/signInPath";
 import { trackDemoTourEvent } from "../lib/tourAnalytics";
 import { useDemoAdminTour } from "./DemoAdminTour";
 import { Button } from "./ui/button";
@@ -19,7 +20,7 @@ import {
 } from "./ui/dialog";
 
 export const DemoSessionBanner = () => {
-  const { staff, demoTempPin } = useAuth();
+  const { staff, club, demoTempPin } = useAuth();
   const tour = useDemoAdminTour();
   const [resetOpen, setResetOpen] = useState(false);
   const [resetting, setResetting] = useState(false);
@@ -69,12 +70,19 @@ export const DemoSessionBanner = () => {
               <summary className="cursor-pointer list-none font-semibold text-brand-primary hover:underline">
                 Staff login details
               </summary>
-              <div className="absolute right-0 top-8 z-50 w-80 rounded-lg border border-brand-border bg-white p-4 shadow-lg">
+              <div className="absolute left-0 top-8 z-50 w-80 rounded-lg border border-brand-border bg-white p-4 shadow-lg sm:left-auto sm:right-0">
                 <div className="flex items-start gap-3">
                   <KeyRound className="mt-0.5 h-5 w-5 shrink-0 text-brand-primary" />
                   <div className="min-w-0 space-y-2">
                     <p>This is how staff would sign in to your club.</p>
-                    <p className="break-all"><b>Email:</b> {staff.email}</p>
+                    {club ? (
+                      <p className="break-all">
+                        <b>Sign-in link:</b>{" "}
+                        <a className="font-semibold text-brand-primary hover:underline" href={getClubSignInPath(club.slug)} target="_blank" rel="noopener noreferrer">
+                          {`${window.location.host}${getClubSignInPath(club.slug)}`}
+                        </a>
+                      </p>
+                    ) : null}
                     {demoTempPin ? (
                       <>
                         <p><b>One-time PIN:</b> <span className="font-mono text-lg">{demoTempPin}</span></p>

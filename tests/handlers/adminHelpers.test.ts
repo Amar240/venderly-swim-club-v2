@@ -9,23 +9,23 @@ import {
 
 describe("findActivePinConflict", () => {
   it("finds a matching active staff PIN", async () => {
-    const passwordHash = await bcrypt.hash("1234", 4);
+    const passwordHash = await bcrypt.hash("123458", 4);
 
-    await expect(findActivePinConflict("1234", [{ id: "staff_1", passwordHash }])).resolves.toMatchObject({
+    await expect(findActivePinConflict("123458", [{ id: "staff_1", passwordHash }])).resolves.toMatchObject({
       id: "staff_1"
     });
   });
 
   it("ignores the excluded staff member", async () => {
-    const passwordHash = await bcrypt.hash("1234", 4);
+    const passwordHash = await bcrypt.hash("123458", 4);
 
-    await expect(findActivePinConflict("1234", [{ id: "staff_1", passwordHash }], "staff_1")).resolves.toBeNull();
+    await expect(findActivePinConflict("123458", [{ id: "staff_1", passwordHash }], "staff_1")).resolves.toBeNull();
   });
 
   it("returns null when no PIN matches", async () => {
-    const passwordHash = await bcrypt.hash("5678", 4);
+    const passwordHash = await bcrypt.hash("567858", 4);
 
-    await expect(findActivePinConflict("1234", [{ id: "staff_1", passwordHash }])).resolves.toBeNull();
+    await expect(findActivePinConflict("123458", [{ id: "staff_1", passwordHash }])).resolves.toBeNull();
   });
 });
 

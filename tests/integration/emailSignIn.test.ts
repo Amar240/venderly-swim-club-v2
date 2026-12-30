@@ -15,6 +15,7 @@ vi.mock("node:timers/promises", () => ({
 
 import { runLoginCodeCleanup } from "../../src/lib/loginCodeCleanup";
 import { prisma } from "../../src/lib/prisma";
+import { signChallengeToken } from "../../src/lib/signInTokens";
 import { getTestApp } from "../helpers/app";
 import { resetDb } from "../helpers/reset";
 import { seedClub, seedStaff } from "../helpers/seed";
@@ -24,7 +25,6 @@ const PASSWORD = "correct horse battery staple";
 describe("Email sign-in (integration)", () => {
   let clubId: string;
   let testNumber = 0;
-  // Rate limits live in memory for the whole file, so each test uses its own address and email.
   let ip: string;
   let email: string;
 
@@ -83,8 +83,8 @@ describe("Email sign-in (integration)", () => {
 
   it("answers the same for known, unknown and ineligible emails, and only emails the known one", async () => {
     await seedStaff({ clubId, email, role: "ADMIN" });
-    await seedStaff({ clubId, email: "guard@example.com", role: "STAFF", pin: "2222" });
-    await seedStaff({ clubId, email: "former@example.com", role: "ADMIN", pin: "3333", isActive: false });
+    await seedStaff({ clubId, email: "guard@example.com", role: "STAFF", pin: "222258" });
+    await seedStaff({ clubId, email: "former@example.com", role: "ADMIN", pin: "333358", isActive: false });
 
     const known = await post("/email/request", { email });
     const others = [];
@@ -143,14 +143,106 @@ describe("Email sign-in (integration)", () => {
     expect((await verify(code)).status).toBe(200);
   });
 
-  it("stops an old code working once a new one is requested", async () => {
+  it("keeps an earlier code working after a new one is requested", async () => {
     await seedStaff({ clubId, email, role: "ADMIN" });
-    const oldCode = await requestCode();
-    let newCode = await requestCode();
-    if (newCode === oldCode) newCode = await requestCode();
+    const firstCode = await requestCode();
+    await requestCode();
 
-    expect((await verify(oldCode)).status).toBe(401);
-    expect((await verify(newCode)).status).toBe(200);
+    expect((await verify(firstCode)).status).toBe(200);
+  });
+
+  it("accepts each unused code once, even after another one was used", async () => {
+    await seedStaff({ clubId, email, role: "ADMIN" });
+    const firstCode = await requestCode();
+    const secondCode = await requestCode();
+
+    expect((await verify(secondCode)).status).toBe(200);
+    expect((await verify(firstCode)).status).toBe(200);
+    expect((await verify(firstCode)).status).toBe(401);
+  });
+
+  it("does not hand back wrong attempts when one of several codes is used", async () => {
+    await seedStaff({ clubId, email, role: "ADMIN" });
+    const firstCode = await requestCode();
+    const secondCode = await requestCode();
+    const wrong = ["000000", "111111", "222222"].find((code) => code !== firstCode && code !== secondCode) ?? "";
+
+    for (let attempt = 0; attempt < 4; attempt += 1) await verify(wrong);
+    expect((await verify(secondCode)).status).toBe(200);
+    await verify(wrong);
+
+    expect((await verify(firstCode)).status).toBe(401);
+  });
+
+  it("counts five wrong attempts across every code, so asking for more codes buys no more guesses", async () => {
+    await seedStaff({ clubId, email, role: "ADMIN" });
+    const firstCode = await requestCode();
+    const wrong = (codes: string[]) => ["000000", "111111", "222222"].find((code) => !codes.includes(code)) ?? "";
+    for (let attempt = 0; attempt < 3; attempt += 1) await verify(wrong([firstCode]));
+
+    const secondCode = await requestCode();
+    for (let attempt = 0; attempt < 2; attempt += 1) await verify(wrong([firstCode, secondCode]));
+
+    expect((await verify(secondCode)).status).toBe(401);
+    expect((await verify(firstCode)).status).toBe(401);
+  });
+
+  it("leaves an issued code working after the request limit is reached", async () => {
+    await seedStaff({ clubId, email, role: "ADMIN" });
+    const firstCode = await requestCode();
+    await requestCode();
+    await requestCode();
+    expect((await post("/email/request", { email })).status).toBe(429);
+
+    expect((await verify(firstCode)).status).toBe(200);
+  });
+
+  it("limits wrong codes per address, and a successful sign-in does not clear them", async () => {
+    await seedStaff({ clubId, email, role: "ADMIN" });
+    const code = await requestCode();
+    const guess = (index: number) => post("/email/verify", { email: `guess${index}@example.com`, code: "123456" });
+
+    for (let attempt = 0; attempt < 19; attempt += 1) expect((await guess(attempt)).status).toBe(401);
+    expect((await verify(code)).status).toBe(200);
+    expect((await guess(19)).status).toBe(401);
+    expect((await guess(20)).status).toBe(429);
+  });
+
+  it("limits wrong passwords per address", async () => {
+    const guess = () => post("/password/verify", { challengeToken: "not-a-token", password: "wrong" });
+
+    for (let attempt = 0; attempt < 20; attempt += 1) expect((await guess()).status).toBe(401);
+    expect((await guess()).status).toBe(429);
+  });
+
+  it("limits wrong passwords per account, however many codes are used", async () => {
+    await seedPlatformAdminWithPassword();
+    const challenge = async (): Promise<string> => (await verify(await requestCode())).body.data.challengeToken;
+    // Setting the password used one of the three codes, so two challenges are left: ten guesses.
+    for (let round = 0; round < 2; round += 1) {
+      const challengeToken = await challenge();
+      for (let attempt = 0; attempt < 5; attempt += 1) {
+        await post("/password/verify", { challengeToken, password: "wrong" });
+      }
+    }
+    const { staffId } = await prisma.loginCode.findFirstOrThrow();
+    const extra = await prisma.loginCode.create({
+      data: { staffId, codeHash: "x", consumedAt: new Date(), expiresAt: new Date(Date.now() + 60_000) }
+    });
+    const challengeToken = signChallengeToken(staffId, extra.id);
+
+    ip = "10.6.0.1";
+    expect((await post("/password/verify", { challengeToken, password: PASSWORD })).status).toBe(429);
+  });
+
+  it("keeps the code request limit after a restart and across servers", async () => {
+    for (let attempt = 0; attempt < 3; attempt += 1) await post("/email/request", { email });
+
+    vi.resetModules();
+    const { createApp } = await import("../../src/app");
+    const onAnotherServer = await request(createApp()).post("/api/v1/auth/email/request").send({ email });
+
+    expect(onAnotherServer.status).toBe(429);
   });
 
   it("accepts a code only once, even when used twice at the same moment", async () => {
@@ -218,6 +310,73 @@ describe("Email sign-in (integration)", () => {
     // The same setup token must not be able to replace the password.
     const again = await post("/password/setup", { setupToken: data.setupToken, newPassword: `${PASSWORD} again` });
     expect(again.status).toBe(401);
+  });
+
+  it("records who set a platform password and when, without the password", async () => {
+    const staff = await seedPlatformAdminWithPassword();
+
+    const rows = await prisma.platformAuditLog.findMany();
+    expect(rows).toEqual([
+      expect.objectContaining({
+        actorStaffId: staff.id,
+        action: "staff.password_set",
+        targetType: "staff",
+        targetId: staff.id
+      })
+    ]);
+    expect(JSON.stringify(rows)).not.toContain(PASSWORD);
+  });
+
+  it("saves only one of two passwords set at the same moment", async () => {
+    await seedPlatformAdmin();
+    const setupToken = await getSetupToken();
+    const setUp = (suffix: string) => post("/password/setup", { setupToken, newPassword: `${PASSWORD} ${suffix}` });
+
+    const responses = await Promise.all([setUp("one"), setUp("two")]);
+
+    expect(responses.map(({ status }) => status).sort()).toEqual([200, 401]);
+    expect(await prisma.platformAuditLog.count()).toBe(1);
+  });
+
+  it.each([{ isActive: false }, { isPlatformAdmin: false }])(
+    "refuses to set a password after the account changed to %j",
+    async (change) => {
+      const staff = await seedPlatformAdmin();
+      const setupToken = await getSetupToken();
+      await prisma.staff.update({ where: { id: staff.id }, data: change });
+
+      expect((await post("/password/setup", { setupToken, newPassword: PASSWORD })).status).toBe(401);
+      const saved = await prisma.staff.findUniqueOrThrow({ where: { id: staff.id } });
+      expect(saved.accountPasswordHash).toBeNull();
+      expect(await prisma.platformAuditLog.count()).toBe(0);
+    }
+  );
+
+  it.each([{ isActive: false }, { isPlatformAdmin: false }])(
+    "refuses the right password after the account changed to %j",
+    async (change) => {
+      const staff = await seedPlatformAdminWithPassword();
+      const { challengeToken } = (await verify(await requestCode())).body.data;
+      await prisma.staff.update({ where: { id: staff.id }, data: change });
+
+      expect((await post("/password/verify", { challengeToken, password: PASSWORD })).status).toBe(401);
+    }
+  );
+
+  it("refuses expired setup and challenge tokens", async () => {
+    const staff = await seedPlatformAdmin();
+    const expired = (claims: object) => jwt.sign({ sub: staff.id, ...claims }, process.env.JWT_SECRET ?? "", { expiresIn: -1 });
+
+    const setup = await post("/password/setup", {
+      setupToken: expired({ purpose: "password_setup" }),
+      newPassword: PASSWORD
+    });
+    const challenge = await post("/password/verify", {
+      challengeToken: expired({ purpose: "password_challenge", loginCodeId: "code_1" }),
+      password: PASSWORD
+    });
+
+    expect([setup.status, challenge.status]).toEqual([401, 401]);
   });
 
   it("needs both the code and the password from a platform admin", async () => {

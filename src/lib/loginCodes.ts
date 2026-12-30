@@ -68,25 +68,21 @@ export const hashAccountPassword = (password: string): Promise<string> => bcrypt
 export const accountPasswordMatches = (password: string, passwordHash: string): Promise<boolean> =>
   bcrypt.compare(passwordDigest(password), passwordHash);
 
-const createLoginCode = (email: string): Promise<{ code: string; staffId: string } | null> =>
-  prisma.$transaction(async (tx) => {
-    const staff = await tx.staff.findFirst({ where: { email, ...emailSignInStaff }, select: { id: true } });
-    if (!staff) return null;
+/** Earlier codes keep working until they expire, so an email that arrives late is still useful. */
+const createLoginCode = async (email: string): Promise<{ code: string; staffId: string } | null> => {
+  const staff = await prisma.staff.findFirst({ where: { email, ...emailSignInStaff }, select: { id: true } });
+  if (!staff) return null;
 
-    // Lock the row so two requests at once cannot leave two working codes.
-    await tx.$queryRaw`SELECT id FROM staff WHERE id = ${staff.id} FOR UPDATE`;
-    await tx.loginCode.deleteMany({ where: { staffId: staff.id, consumedAt: null } });
-
-    const code = generateLoginCode();
-    await tx.loginCode.create({
-      data: {
-        staffId: staff.id,
-        codeHash: hashLoginCode(code),
-        expiresAt: new Date(Date.now() + CODE_LIFETIME_MS)
-      }
-    });
-    return { code, staffId: staff.id };
+  const code = generateLoginCode();
+  await prisma.loginCode.create({
+    data: {
+      staffId: staff.id,
+      codeHash: hashLoginCode(code),
+      expiresAt: new Date(Date.now() + CODE_LIFETIME_MS)
+    }
   });
+  return { code, staffId: staff.id };
+};
 
 const echoCodeForLocalTesting = (code: string): void => {
   if (process.env.NODE_ENV !== "production" && process.env.AUTH_DEV_ECHO_CODES === "true") {
@@ -126,36 +122,47 @@ export const sendLoginCode = async (email: string): Promise<void> => {
   }
 };
 
-/** Counts the attempt before anything is compared, so parallel guesses cannot exceed the limit. */
-const reserveAttempt = async (where: Prisma.LoginCodeWhereInput): Promise<boolean> => {
-  const { count } = await prisma.loginCode.updateMany({
-    where: { ...where, attempts: { lt: MAX_LOGIN_ATTEMPTS } },
-    data: { attempts: { increment: 1 } }
-  });
-  return count === 1;
-};
-
-/** Returns the staff member and used code when the code is right, otherwise null. */
+/**
+ * Accepts any unused, unexpired code for the account. Returns null for every failure.
+ * Wrong attempts are added up across all of those codes, so asking for more codes buys no more guesses.
+ */
 export const consumeLoginCode = async (
   email: string,
   code: string
 ): Promise<{ loginCodeId: string; staff: SignInStaff } | null> => {
-  const loginCode = await prisma.loginCode.findFirst({
-    where: { consumedAt: null, expiresAt: { gt: new Date() }, staff: { email, ...emailSignInStaff } },
-    orderBy: { createdAt: "desc" },
-    select: { id: true, codeHash: true, staff: { select: signInStaffSelect } }
-  });
+  const staff = await prisma.staff.findFirst({ where: { email, ...emailSignInStaff }, select: signInStaffSelect });
+  if (!staff) return null;
 
-  if (!loginCode) return null;
-  if (!(await reserveAttempt({ id: loginCode.id, consumedAt: null }))) return null;
-  if (!loginCodeMatches(code, loginCode.codeHash)) return null;
+  return prisma.$transaction(async (tx) => {
+    // One guess at a time per account, so guesses sent together cannot all pass before any is counted.
+    await tx.$queryRaw`SELECT id FROM staff WHERE id = ${staff.id} FOR UPDATE`;
 
-  // attempts restarts at zero because the same row then counts password failures.
-  const { count } = await prisma.loginCode.updateMany({
-    where: { id: loginCode.id, consumedAt: null },
-    data: { consumedAt: new Date(), attempts: 0 }
+    const codes = await tx.loginCode.findMany({
+      where: { staffId: staff.id, consumedAt: null, expiresAt: { gt: new Date() } },
+      orderBy: { createdAt: "desc" },
+      select: { id: true, codeHash: true, attempts: true }
+    });
+    const attempts = codes.reduce((total, saved) => total + saved.attempts, 0);
+    if (attempts >= MAX_LOGIN_ATTEMPTS) return null;
+
+    const match = codes.find((saved) => loginCodeMatches(code, saved.codeHash));
+    // Failures are kept on the newest code, because it lives longest.
+    const newestOther = codes.find((saved) => saved !== match);
+
+    if (!match) {
+      if (newestOther) {
+        await tx.loginCode.update({ where: { id: newestOther.id }, data: { attempts: { increment: 1 } } });
+      }
+      return null;
+    }
+
+    // attempts restarts at zero because the same row then counts password failures.
+    await tx.loginCode.update({ where: { id: match.id }, data: { consumedAt: new Date(), attempts: 0 } });
+    if (newestOther && match.attempts > 0) {
+      await tx.loginCode.update({ where: { id: newestOther.id }, data: { attempts: { increment: match.attempts } } });
+    }
+    return { loginCodeId: match.id, staff };
   });
-  return count === 1 ? { loginCodeId: loginCode.id, staff: loginCode.staff } : null;
 };
 
 /** Checks the password for a code that was already accepted. Returns null for every failure. */
@@ -164,7 +171,12 @@ export const consumePasswordChallenge = async (
   password: string
 ): Promise<SignInStaff | null> => {
   const usedCode = { id: challenge.loginCodeId, staffId: challenge.staffId, consumedAt: { not: null } };
-  if (!(await reserveAttempt(usedCode))) return null;
+  // Counted before the password is compared, so parallel guesses cannot exceed the limit.
+  const reserved = await prisma.loginCode.updateMany({
+    where: { ...usedCode, attempts: { lt: MAX_LOGIN_ATTEMPTS } },
+    data: { attempts: { increment: 1 } }
+  });
+  if (reserved.count !== 1) return null;
 
   const staff = await prisma.staff.findFirst({
     where: { id: challenge.staffId, ...emailSignInStaff, isPlatformAdmin: true },
@@ -188,9 +200,15 @@ export const setFirstAccountPassword = async (staffId: string, password: string)
     throw new HttpError(400, "PASSWORD_MATCHES_EMAIL", "Your password cannot be your email address. Choose another one.");
   }
 
-  const { count } = await prisma.staff.updateMany({
-    where: canSetPassword,
-    data: { accountPasswordHash: await hashAccountPassword(password) }
+  const accountPasswordHash = await hashAccountPassword(password);
+  return prisma.$transaction(async (tx) => {
+    // Checks the account again: it may have changed since the setup token was issued.
+    const { count } = await tx.staff.updateMany({ where: canSetPassword, data: { accountPasswordHash } });
+    if (count !== 1) return null;
+
+    await tx.platformAuditLog.create({
+      data: { actorStaffId: staff.id, action: "staff.password_set", targetType: "staff", targetId: staff.id }
+    });
+    return staff;
   });
-  return count === 1 ? staff : null;
 };

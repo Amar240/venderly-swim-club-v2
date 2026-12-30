@@ -12,6 +12,7 @@ import { AuthProvider, useAuth } from "./hooks/useAuth";
 import { UiPrefsProvider } from "./hooks/useUiPrefs";
 import { queryClient } from "./lib/queryClient";
 import { getDemoCapability } from "./lib/demoSession";
+import { getSignInPath } from "./lib/signInPath";
 import { getHomePath, getRoleRedirect } from "./lib/workspaces";
 import { AdminActivity } from "./pages/AdminActivity";
 import { AdminStaff } from "./pages/AdminStaff";
@@ -55,7 +56,7 @@ const ProtectedRoute = ({ children, adminOnly = false, platformOnly = false }: P
       const clubId = capabilityRef.current?.demoClubId;
       return <Navigate to={clubId ? `/demo/${clubId}/dashboard` : "/demo"} replace />;
     }
-    return <Navigate to="/login" replace />;
+    return <Navigate to={getSignInPath()} replace />;
   }
 
   const redirect = getRoleRedirect(staff, { adminOnly, platformOnly });
@@ -64,7 +65,7 @@ const ProtectedRoute = ({ children, adminOnly = false, platformOnly = false }: P
 
 const RootRedirect = () => {
   const { isAuthenticated, staff } = useAuth();
-  return <Navigate to={isAuthenticated ? getHomePath(staff) : "/login"} replace />;
+  return <Navigate to={isAuthenticated ? getHomePath(staff) : getSignInPath()} replace />;
 };
 
 const ClubLayout = () => (
@@ -126,6 +127,7 @@ function App() {
                 <Route path="/demo" element={<Demo />} />
                 <Route path="/demo/:clubId/dashboard" element={<DemoDashboard />} />
                 <Route path="/login" element={<Login />} />
+                <Route path="/login/:clubSlug" element={<Login />} />
                 <Route
                   element={
                     <ProtectedRoute>

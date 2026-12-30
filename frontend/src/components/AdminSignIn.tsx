@@ -23,7 +23,7 @@ const errorStatus = (error: unknown): number | undefined =>
 const describeError = (error: unknown, signInFailedMessage: string): string => {
   const status = errorStatus(error);
   if (status === 401) return signInFailedMessage;
-  if (status === 429) return "Too many codes were requested. Wait 15 minutes, then try again.";
+  if (status === 429) return "Too many attempts. Wait 15 minutes, then try again.";
   if (status === undefined) return "We couldn't reach Splash Manager. Check your connection and try again.";
   return "Something went wrong on our side. Wait a moment, then try again.";
 };
@@ -118,7 +118,7 @@ export const AdminSignIn = () => {
         await sendCode();
         setCode("");
         inputRef.current?.focus();
-        toast.success("New code requested. Older codes no longer work.");
+        toast.success("New code requested. Earlier codes still work until they expire.");
       },
       "We couldn't send a code. Try again."
     );
@@ -138,7 +138,7 @@ export const AdminSignIn = () => {
           startSession(result);
         }
       },
-      "That code didn't work. Check your latest email, or send a new code."
+      "That code didn't work. Check your latest email. After 5 wrong tries, wait 10 minutes and send a new code."
     );
   };
 

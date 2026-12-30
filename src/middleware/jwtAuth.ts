@@ -1,6 +1,7 @@
-import type { RequestHandler, Response } from "express";
+import type { NextFunction, RequestHandler, Response } from "express";
 import jwt from "jsonwebtoken";
 import { z } from "zod";
+import { isDemoActive, isDemoStaffEmail } from "../lib/demoAccess";
 import { HttpError } from "./errorHandler";
 import type { AuthenticatedStaff, JwtPayload } from "../types";
 
@@ -22,6 +23,21 @@ export interface StaffLocals {
 }
 
 export type StaffResponse<TBody = unknown> = Response<TBody, StaffLocals>;
+
+const invalidToken = (): HttpError => new HttpError(401, "INVALID_AUTH_TOKEN", "Invalid bearer token");
+
+/** A demo can end before its token does, so the database decides. */
+const continueWhileDemoIsActive = async (clubId: string, next: NextFunction): Promise<void> => {
+  let error: unknown;
+  try {
+    if (!(await isDemoActive(clubId))) error = invalidToken();
+  } catch (caught) {
+    error = caught;
+  }
+
+  if (error) next(error);
+  else next();
+};
 
 export const jwtAuth: RequestHandler = (req, res, next) => {
   const staffResponse = res as StaffResponse;
@@ -46,7 +62,7 @@ export const jwtAuth: RequestHandler = (req, res, next) => {
     const decoded = jwt.verify(token, jwtSecret);
     payload = jwtPayloadSchema.parse(decoded) satisfies JwtPayload;
   } catch {
-    next(new HttpError(401, "INVALID_AUTH_TOKEN", "Invalid bearer token"));
+    next(invalidToken());
     return;
   }
 
@@ -59,6 +75,11 @@ export const jwtAuth: RequestHandler = (req, res, next) => {
     platformAdmin: payload.platformAdmin,
     amr: payload.amr
   };
+
+  if (payload.demoAdmin || isDemoStaffEmail(payload.email)) {
+    void continueWhileDemoIsActive(payload.clubId, next);
+    return;
+  }
 
   next();
 };

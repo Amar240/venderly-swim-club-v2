@@ -17,13 +17,13 @@ const staffSeeds = [
   {
     email: "admin@wedgewood.com",
     name: "Wedgewood Admin",
-    pin: "9876",
+    pin: "987610",
     role: "ADMIN" as StaffRole
   },
   {
     email: "staff@wedgewood.com",
     name: "Wedgewood Staff",
-    pin: "2026",
+    pin: "202658",
     role: "STAFF" as StaffRole
   }
 ];

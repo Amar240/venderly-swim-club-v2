@@ -5,7 +5,7 @@ const { prismaMock, sendMailMock, loggerMock } = vi.hoisted(() => {
     $transaction: vi.fn(),
     $queryRaw: vi.fn(),
     staff: { findFirst: vi.fn(), updateMany: vi.fn() },
-    loginCode: { create: vi.fn(), deleteMany: vi.fn(), findFirst: vi.fn(), updateMany: vi.fn() }
+    loginCode: { create: vi.fn(), deleteMany: vi.fn(), findMany: vi.fn(), update: vi.fn() }
   };
   return { prismaMock: mock, sendMailMock: vi.fn(), loggerMock: { error: vi.fn(), info: vi.fn() } };
 });
@@ -67,12 +67,12 @@ describe("login code generation and hashing", () => {
 describe("sendLoginCode", () => {
   const sentCode = () => /\d{6}/.exec(sendMailMock.mock.calls[0]?.[0].text)?.[0] ?? "";
 
-  it("replaces unused codes, saves only a hash with a 10 minute expiry, and emails the code", async () => {
+  it("leaves earlier codes alone, saves only a hash with a 10 minute expiry, and emails the code", async () => {
     prismaMock.staff.findFirst.mockResolvedValue({ id: "staff_1" });
 
     await sendLoginCode("pat@example.com");
 
-    expect(prismaMock.loginCode.deleteMany).toHaveBeenCalledWith({ where: { staffId: "staff_1", consumedAt: null } });
+    expect(prismaMock.loginCode.deleteMany).not.toHaveBeenCalled();
     const { data } = prismaMock.loginCode.create.mock.calls[0]?.[0];
     expect(data.codeHash).toBe(hashLoginCode(sentCode()));
     expect(JSON.stringify(data)).not.toContain(`"${sentCode()}"`);
@@ -119,41 +119,41 @@ describe("sendLoginCode", () => {
 });
 
 describe("consumeLoginCode", () => {
+  const savedCode = (id: string, code: string, attempts = 0) => ({ id, codeHash: hashLoginCode(code), attempts });
+
   beforeEach(() => {
-    prismaMock.loginCode.findFirst.mockResolvedValue({ id: "code_1", codeHash: hashLoginCode("123456"), staff });
-    prismaMock.loginCode.updateMany.mockResolvedValue({ count: 1 });
+    prismaMock.staff.findFirst.mockResolvedValue(staff);
+    prismaMock.loginCode.findMany.mockResolvedValue([savedCode("newer", "123456"), savedCode("older", "654321")]);
   });
 
-  it("looks only for the newest unused, unexpired code", async () => {
-    prismaMock.loginCode.findFirst.mockResolvedValue(null);
+  it("looks only at that person's unused, unexpired codes", async () => {
+    await consumeLoginCode("pat@example.com", "123456");
 
-    await expect(consumeLoginCode("pat@example.com", "123456")).resolves.toBeNull();
-
-    const query = prismaMock.loginCode.findFirst.mock.calls[0]?.[0];
-    expect(query).toMatchObject({ where: { consumedAt: null }, orderBy: { createdAt: "desc" } });
-    expect(Math.abs(query.where.expiresAt.gt.getTime() - Date.now())).toBeLessThan(5_000);
-    expect(prismaMock.loginCode.updateMany).not.toHaveBeenCalled();
+    const { where } = prismaMock.loginCode.findMany.mock.calls[0]?.[0];
+    expect(where).toMatchObject({ staffId: "staff_1", consumedAt: null });
+    expect(Math.abs(where.expiresAt.gt.getTime() - Date.now())).toBeLessThan(5_000);
   });
 
-  it("counts a wrong attempt and does not use up the code", async () => {
+  it.each([
+    ["newer", "123456"],
+    ["older", "654321"]
+  ])("accepts the %s code", async (id, code) => {
+    await expect(consumeLoginCode("pat@example.com", code)).resolves.toEqual({ loginCodeId: id, staff });
+  });
+
+  it("counts a wrong attempt and uses up no code", async () => {
     await expect(consumeLoginCode("pat@example.com", "000000")).resolves.toBeNull();
 
-    expect(prismaMock.loginCode.updateMany).toHaveBeenCalledTimes(1);
-    expect(prismaMock.loginCode.updateMany).toHaveBeenCalledWith({
-      where: { id: "code_1", consumedAt: null, attempts: { lt: 5 } },
-      data: { attempts: { increment: 1 } }
-    });
+    expect(prismaMock.loginCode.update.mock.calls).toEqual([
+      [{ where: { id: "newer" }, data: { attempts: { increment: 1 } } }]
+    ]);
   });
 
-  it("refuses the right code once the attempts are used up", async () => {
-    prismaMock.loginCode.updateMany.mockResolvedValue({ count: 0 });
+  it("refuses the right code once five attempts are used up across the codes", async () => {
+    prismaMock.loginCode.findMany.mockResolvedValue([savedCode("newer", "123456", 2), savedCode("older", "654321", 3)]);
 
     await expect(consumeLoginCode("pat@example.com", "123456")).resolves.toBeNull();
-    expect(prismaMock.loginCode.updateMany).toHaveBeenCalledTimes(1);
-  });
-
-  it("accepts the right code", async () => {
-    await expect(consumeLoginCode("pat@example.com", "123456")).resolves.toEqual({ loginCodeId: "code_1", staff });
+    expect(prismaMock.loginCode.update).not.toHaveBeenCalled();
   });
 });
 

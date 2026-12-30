@@ -7,7 +7,8 @@ import { HttpError } from "../middleware/errorHandler";
 import type { StaffResponse } from "../middleware/jwtAuth";
 import {
   assertActivePinAvailable,
-  hashStaffPin
+  hashStaffPin,
+  newPinSchema
 } from "../lib/staffPins";
 import { SUPER_ADMIN_EMAIL } from "../lib/superAdmin";
 
@@ -16,13 +17,13 @@ export { findActivePinConflict } from "../lib/staffPins";
 const createStaffSchema = z.object({
   name: z.string().trim().min(1).max(80),
   email: z.string().email().toLowerCase(),
-  pin: z.string().regex(/^\d{4}$/, "PIN must be 4 digits"),
+  pin: newPinSchema,
   role: z.enum(["STAFF", "ADMIN"])
 });
 
 const updateStaffSchema = z.object({
   name: z.string().trim().min(1).max(80).optional(),
-  pin: z.string().regex(/^\d{4}$/, "PIN must be 4 digits").optional(),
+  pin: newPinSchema.optional(),
   role: z.enum(["STAFF", "ADMIN"]).optional()
 });
 
@@ -200,7 +201,7 @@ export const createStaff: RequestHandler = async (req, res, next) => {
     const clubId = staffResponse.locals.staff.clubId;
     const input = createStaffSchema.parse(req.body);
 
-    await assertActivePinAvailable(input.pin);
+    await assertActivePinAvailable(clubId, input.pin);
 
     const passwordHash = await hashStaffPin(input.pin);
     const staff = await prisma.staff.create({
@@ -271,7 +272,7 @@ export const updateStaff: RequestHandler = async (req, res, next) => {
     }
 
     if (input.pin !== undefined) {
-      await assertActivePinAvailable(input.pin, target.id);
+      await assertActivePinAvailable(clubId, input.pin, target.id);
       data.passwordHash = await hashStaffPin(input.pin);
     }
 

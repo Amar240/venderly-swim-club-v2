@@ -33,14 +33,14 @@ describe("member edit audit logging (integration)", () => {
       clubId,
       name: "Admin",
       email: "admin@example.com",
-      pin: "1234",
+      pin: "123458",
       role: "ADMIN"
     });
     const staff = await seedStaff({
       clubId,
       name: "Staff",
       email: "staff@example.com",
-      pin: "2026",
+      pin: "202658",
       role: "STAFF"
     });
 

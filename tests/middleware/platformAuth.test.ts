@@ -33,7 +33,7 @@ const expectPlatformAdminRequired = (next: ReturnType<typeof vi.fn>) => {
 describe("platformAuth", () => {
   beforeEach(() => {
     vi.resetAllMocks();
-    prismaMock.staff.findUnique.mockResolvedValue({ isActive: true, isPlatformAdmin: true });
+    prismaMock.staff.findUnique.mockResolvedValue({ isActive: true, isPlatformAdmin: true, club: { isActive: true } });
   });
 
   it("allows an active platform admin and checks their own staff row", async () => {
@@ -61,8 +61,9 @@ describe("platformAuth", () => {
   });
 
   it.each([
-    { reason: "the flag was revoked", row: { isActive: true, isPlatformAdmin: false } },
-    { reason: "the staff member is inactive", row: { isActive: false, isPlatformAdmin: true } },
+    { reason: "the flag was revoked", row: { isActive: true, isPlatformAdmin: false, club: { isActive: true } } },
+    { reason: "the staff member is inactive", row: { isActive: false, isPlatformAdmin: true, club: { isActive: true } } },
+    { reason: "their home club is closed", row: { isActive: true, isPlatformAdmin: true, club: { isActive: false } } },
     { reason: "the staff row no longer exists", row: null }
   ])("rejects a valid claim when $reason", async ({ row }) => {
     prismaMock.staff.findUnique.mockResolvedValue(row);

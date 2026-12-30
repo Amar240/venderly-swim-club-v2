@@ -2,6 +2,7 @@ import cron from "node-cron";
 import { logger } from "./logger";
 import { runLoginCodeCleanup } from "./loginCodeCleanup";
 import { prisma } from "./prisma";
+import { runSignInLimitCleanup } from "./signInLimits";
 
 const CLEANUP_CRON = "0 3 * * *"; // 3 AM daily
 const CLEANUP_TIME_ZONE = "America/New_York";
@@ -35,6 +36,7 @@ export const runWebhookCleanupJob = async (): Promise<void> => {
   }
 
   await runLoginCodeCleanup();
+  await runSignInLimitCleanup();
 };
 
 export const startWebhookCleanupJob = (): void => {

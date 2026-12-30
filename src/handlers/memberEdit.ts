@@ -590,7 +590,7 @@ export const deletePerson: RequestHandler = async (req, res, next) => {
     }
 
     const activeCheckin = await prisma.checkinEvent.findFirst({
-      where: { personId: id, isActive: true },
+      where: { clubId, personId: id, isActive: true },
       select: { id: true }
     });
 
@@ -600,7 +600,7 @@ export const deletePerson: RequestHandler = async (req, res, next) => {
 
     await prisma.$transaction(async (tx) => {
       await tx.memberEditLog.deleteMany({
-        where: { personId: id }
+        where: { clubId, personId: id }
       });
 
       await tx.checkinEvent.updateMany({

@@ -38,7 +38,7 @@ describe("pilot demo admin sessions", () => {
 
     expect(first.body).toMatchObject({
       staffEmail: expect.stringMatching(/^owner\+demo-[a-f0-9]{12}@example\.com$/),
-      tempPin: expect.stringMatching(/^\d{4}$/),
+      tempPin: expect.stringMatching(/^\d{6}$/),
       alreadyCreated: false,
       staff: { clubId: club.id, role: "ADMIN", demoAdmin: true }
     });
@@ -86,13 +86,48 @@ describe("pilot demo admin sessions", () => {
     const login = await request(app)
       .post("/api/v1/auth/login")
       .set("X-Forwarded-For", "198.51.100.45")
-      .send({ pin: session.body.tempPin })
+      .send({ clubSlug: club.slug, pin: session.body.tempPin })
       .expect(200);
 
     expect(login.body.data.staff.demoAdmin).toBe(true);
     const payload = jwt.verify(login.body.data.token, process.env.JWT_SECRET!) as jwt.JwtPayload;
     expect(payload).toMatchObject({ clubId: club.id, demoAdmin: true });
     expect(payload.exp! * 1000).toBeLessThanOrEqual(prospect.expiresAt.getTime());
+  });
+
+  it("accepts a demo PIN only at its own demo club", async () => {
+    const demo = await seedDemo("own");
+    const other = await seedDemo("other");
+    const session = await createSession(demo.club.id, demo.prospect.id).expect(201);
+    const signIn = (clubSlug: string) =>
+      request(app).post("/api/v1/auth/login").send({ clubSlug, pin: session.body.tempPin });
+
+    await signIn(other.club.slug).expect(401);
+    await signIn(demo.club.slug).expect(200);
+  });
+
+  it("stops an expired demo's PIN, its sessions and its sign-in page", async () => {
+    const { club, prospect } = await seedDemo("expired");
+    const session = await createSession(club.id, prospect.id).expect(201);
+    const headers = auth(session.body.token);
+    await request(app).get("/api/v1/members").set(headers).expect(200);
+    await request(app).get(`/api/v1/auth/clubs/${club.slug}`).expect(200);
+
+    await prisma.prospect.update({ where: { id: prospect.id }, data: { expiresAt: new Date(Date.now() - 1_000) } });
+
+    await request(app).post("/api/v1/auth/login").send({ clubSlug: club.slug, pin: session.body.tempPin }).expect(401);
+    await request(app).get("/api/v1/members").set(headers).expect(401);
+    await request(app).get(`/api/v1/auth/clubs/${club.slug}`).expect(404);
+  });
+
+  it("stops a full session that an expired demo got before this was fixed", async () => {
+    const { club, prospect } = await seedDemo("old-token");
+    const session = await createSession(club.id, prospect.id).expect(201);
+    const { demoAdmin: _demoAdmin, ...claims } = jwt.decode(session.body.token) as jwt.JwtPayload;
+    const oldToken = jwt.sign(claims, process.env.JWT_SECRET!);
+    await prisma.prospect.update({ where: { id: prospect.id }, data: { expiresAt: new Date(Date.now() - 1_000) } });
+
+    await request(app).get("/api/v1/members").set(auth(oldToken)).expect(401);
   });
 
   it("accepts privacy-safe tour events only for the matching active prospect", async () => {
@@ -169,7 +204,7 @@ describe("pilot demo club isolation", () => {
         { firstName: "Bea", lastName: "Beta", isPrimary: false }
       ]
     });
-    const staffB = await seedStaff({ clubId: demoB.club.id, pin: "8765", role: "ADMIN" });
+    const staffB = await seedStaff({ clubId: demoB.club.id, pin: "876558", role: "ADMIN" });
     await prisma.checkinEvent.create({
       data: {
         clubId: demoB.club.id,

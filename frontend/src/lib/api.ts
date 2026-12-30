@@ -380,8 +380,15 @@ export interface WebhookEventListItem {
   memberName: string;
 }
 
-export const postLogin = async (pin: string): Promise<LoginResponse> => {
-  const response = await api.post<LoginResponse>("/auth/login", { pin });
+export type SignInClub = Pick<SessionClub, "name" | "slug">;
+
+export const getSignInClub = async (clubSlug: string): Promise<SignInClub> => {
+  const response = await api.get<{ data: { club: SignInClub } }>(`/auth/clubs/${encodeURIComponent(clubSlug)}`);
+  return response.data.data.club;
+};
+
+export const postLogin = async (clubSlug: string, pin: string): Promise<LoginResponse> => {
+  const response = await api.post<LoginResponse>("/auth/login", { clubSlug, pin });
   return response.data;
 };
 

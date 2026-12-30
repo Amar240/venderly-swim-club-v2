@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import jwt from "jsonwebtoken";
 import request from "supertest";
 import { prisma } from "../../src/lib/prisma";
@@ -6,11 +6,9 @@ import { getTestApp } from "../helpers/app";
 import { resetDb } from "../helpers/reset";
 import { seedClub, seedStaff } from "../helpers/seed";
 
-// The login rate limiter keys by req.ip; trust proxy is enabled, so each test
-// uses its own X-Forwarded-For address to stay isolated from the others.
-const postLogin = async (pin: string, ip: string) => {
+const postLogin = async (pin: string, ip: string, clubSlug = "test-club") => {
   const app = await getTestApp();
-  return request(app).post("/api/v1/auth/login").set("X-Forwarded-For", ip).send({ pin });
+  return request(app).post("/api/v1/auth/login").set("X-Forwarded-For", ip).send({ clubSlug, pin });
 };
 
 describe("POST /api/v1/auth/login (integration)", () => {
@@ -22,8 +20,8 @@ describe("POST /api/v1/auth/login (integration)", () => {
     createdStaffIds = [];
     const club = await seedClub();
     clubId = club.id;
-    const admin = await seedStaff({ clubId, name: "Admin", email: "admin@example.com", pin: "1234", role: "ADMIN" });
-    const staff = await seedStaff({ clubId, name: "Front Desk", email: "desk@example.com", pin: "2026", role: "STAFF" });
+    const admin = await seedStaff({ clubId, name: "Admin", email: "admin@example.com", pin: "123458", role: "ADMIN" });
+    const staff = await seedStaff({ clubId, name: "Front Desk", email: "desk@example.com", pin: "202658", role: "STAFF" });
     createdStaffIds.push(admin.id, staff.id);
   });
 
@@ -38,7 +36,7 @@ describe("POST /api/v1/auth/login (integration)", () => {
   });
 
   it("returns a working JWT for a correct PIN", async () => {
-    const response = await postLogin("1234", "10.1.0.1");
+    const response = await postLogin("123458", "10.1.0.1");
 
     expect(response.status).toBe(200);
     expect(response.body.data.staff).toMatchObject({ role: "ADMIN", email: "admin@example.com", clubId });
@@ -52,21 +50,62 @@ describe("POST /api/v1/auth/login (integration)", () => {
     expect(protectedResponse.status).toBe(200);
   });
 
-  it("names the club the PIN belongs to when there are several clubs", async () => {
+  it("accepts a PIN only at the club it belongs to", async () => {
     const otherClub = await prisma.club.create({ data: { name: "Other Club", slug: "other-club" } });
-    const guard = await seedStaff({ clubId: otherClub.id, email: "guard@example.com", pin: "4321" });
+    const guard = await seedStaff({ clubId: otherClub.id, email: "guard@example.com", pin: "432158" });
     createdStaffIds.push(guard.id);
 
-    const response = await postLogin("4321", "10.1.0.9");
+    const atWrongClub = await postLogin("432158", "10.1.0.9");
+    expect(atWrongClub.status).toBe(401);
 
-    expect(response.status).toBe(200);
-    expect(response.body.data.club).toEqual({ id: otherClub.id, name: "Other Club", slug: "other-club" });
+    const atOwnClub = await postLogin("432158", "10.1.0.9", "other-club");
+    expect(atOwnClub.status).toBe(200);
+    expect(atOwnClub.body.data.club).toEqual({ id: otherClub.id, name: "Other Club", slug: "other-club" });
+  });
+
+  it("answers the same for an unknown club as for a wrong PIN", async () => {
+    const wrongPin = await postLogin("000058", "10.1.0.10");
+    const unknownClub = await postLogin("123458", "10.1.0.10", "no-such-club");
+
+    expect(wrongPin.status).toBe(401);
+    expect({ status: unknownClub.status, text: unknownClub.text }).toEqual({ status: 401, text: wrongPin.text });
+  });
+
+  it("refuses a PIN sent without a club", async () => {
+    const response = await request(await getTestApp()).post("/api/v1/auth/login").send({ pin: "123458" });
+
+    expect(response.status).toBe(400);
+  });
+
+  it("refuses the staff of a closed club", async () => {
+    await prisma.club.update({ where: { id: clubId }, data: { isActive: false } });
+
+    expect((await postLogin("123458", "10.1.0.11")).status).toBe(401);
+  });
+
+  it("no longer accepts a 4-digit PIN, even one saved before the change", async () => {
+    const guard = await seedStaff({ clubId, email: "old-pin@example.com", pin: "1234" });
+    createdStaffIds.push(guard.id);
+
+    expect((await postLogin("1234", "10.1.0.12")).status).toBe(400);
+  });
+
+  it("gives the sign-in page the club's name and nothing else", async () => {
+    const app = await getTestApp();
+    const known = await request(app).get("/api/v1/auth/clubs/test-club");
+
+    expect(known.status).toBe(200);
+    expect(known.body).toEqual({ status: "ok", data: { club: { name: "Test Club", slug: "test-club" } } });
+    expect((await request(app).get("/api/v1/auth/clubs/no-such-club")).status).toBe(404);
+
+    await prisma.club.update({ where: { id: clubId }, data: { isActive: false } });
+    expect((await request(app).get("/api/v1/auth/clubs/test-club")).status).toBe(404);
   });
 
   it("never gives platformAdmin to a PIN login, even for flagged staff", async () => {
     await prisma.staff.update({ where: { email: "admin@example.com" }, data: { isPlatformAdmin: true } });
 
-    const response = await postLogin("1234", "10.1.0.8");
+    const response = await postLogin("123458", "10.1.0.8");
 
     expect(response.status).toBe(200);
     expect(response.body.data.staff).not.toHaveProperty("platformAdmin");
@@ -82,7 +121,7 @@ describe("POST /api/v1/auth/login (integration)", () => {
   });
 
   it("rejects a wrong PIN with 401 INVALID_PIN", async () => {
-    const response = await postLogin("0000", "10.1.0.2");
+    const response = await postLogin("000058", "10.1.0.2");
 
     expect(response.status).toBe(401);
     expect(response.body.error.code).toBe("INVALID_PIN");
@@ -92,33 +131,68 @@ describe("POST /api/v1/auth/login (integration)", () => {
     const ip = "10.1.0.3";
 
     for (let attempt = 0; attempt < 5; attempt += 1) {
-      const failed = await postLogin("0000", ip);
+      const failed = await postLogin("000058", ip);
       expect(failed.status).toBe(401);
     }
 
-    const sixth = await postLogin("1234", ip);
+    const sixth = await postLogin("123458", ip);
     expect(sixth.status).toBe(429);
     expect(sixth.body.error.code).toBe("TOO_MANY_ATTEMPTS");
 
     // A different IP is unaffected
-    const otherIp = await postLogin("1234", "10.1.0.4");
+    const otherIp = await postLogin("123458", "10.1.0.4");
     expect(otherIp.status).toBe(200);
   });
 
-  it("a successful login resets the failure counter", async () => {
+  it("a successful sign-in never clears earlier failures from the same address", async () => {
     const ip = "10.1.0.5";
 
     for (let attempt = 0; attempt < 4; attempt += 1) {
-      await postLogin("0000", ip);
+      await postLogin("000058", ip);
     }
 
-    const success = await postLogin("1234", ip);
+    const success = await postLogin("123458", ip);
     expect(success.status).toBe(200);
 
-    // Counter reset: another failure is a plain 401, not a lockout
-    const afterReset = await postLogin("0000", ip);
-    expect(afterReset.status).toBe(401);
-    expect(afterReset.body.error.code).toBe("INVALID_PIN");
+    expect((await postLogin("000058", ip)).status).toBe(401);
+    expect((await postLogin("000058", ip)).status).toBe(429);
+  });
+
+  it("does not count successful sign-ins, so a busy front desk is never blocked", async () => {
+    for (let attempt = 0; attempt < 8; attempt += 1) {
+      expect((await postLogin("202658", "10.1.0.13")).status).toBe(200);
+    }
+  });
+
+  it("allows exactly 5 wrong PINs when guesses arrive together", async () => {
+    const responses = await Promise.all(Array.from({ length: 12 }, () => postLogin("000058", "10.1.0.14")));
+
+    expect(responses.filter(({ status }) => status === 401)).toHaveLength(5);
+    expect(responses.filter(({ status }) => status === 429)).toHaveLength(7);
+  });
+
+  it("limits wrong PINs per club when they come from many addresses", async () => {
+    await prisma.club.create({ data: { name: "Other Club", slug: "other-club" } });
+    for (let attempt = 0; attempt < 20; attempt += 1) {
+      expect((await postLogin("000058", `10.1.1.${attempt}`)).status).toBe(401);
+    }
+
+    expect((await postLogin("000058", "10.1.1.100")).status).toBe(429);
+    expect((await postLogin("000058", "10.1.1.100", "other-club")).status).toBe(401);
+  });
+
+  it("keeps counting after a restart and across servers", async () => {
+    const ip = "10.1.0.15";
+    for (let attempt = 0; attempt < 5; attempt += 1) await postLogin("000058", ip);
+
+    vi.resetModules();
+    const { createApp } = await import("../../src/app");
+    const onAnotherServer = await request(createApp())
+      .post("/api/v1/auth/login")
+      .set("X-Forwarded-For", ip)
+      .send({ clubSlug: "test-club", pin: "123458" });
+
+    expect(onAnotherServer.status).toBe(429);
   });
 
   it("rejects an inactive staff member's PIN", async () => {
@@ -126,13 +200,13 @@ describe("POST /api/v1/auth/login (integration)", () => {
       clubId,
       name: "Former Staff",
       email: "former@example.com",
-      pin: "9999",
+      pin: "999958",
       role: "STAFF",
       isActive: false
     });
     createdStaffIds.push(formerStaff.id);
 
-    const response = await postLogin("9999", "10.1.0.6");
+    const response = await postLogin("999958", "10.1.0.6");
     expect(response.status).toBe(401);
     expect(response.body.error.code).toBe("INVALID_PIN");
   });
