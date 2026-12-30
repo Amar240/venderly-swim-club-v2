@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Pricing settings, club dashboard</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#F7F9FA}
+a{color:#0B5F63}a:hover{color:#083F42}
+button{font:inherit;cursor:pointer}
+.nv{display:flex;align-items:center;justify-content:space-between;min-height:40px;padding:0 12px;border-radius:8px;color:#33485A;text-decoration:none;font-size:14px}
+.nv:hover{background:#EEF2F4;color:#0E2233}
+.nv.on{background:#E6F1F1;color:#083F42;font-weight:600}
+.grp{font-size:12px;color:#55697A;padding:18px 12px 6px}
+.card{background:#FFFFFF;border:1px solid #E3E9ED;border-radius:12px}
+.num{font-variant-numeric:tabular-nums}
+td,th{padding:13px 16px;text-align:left;font-size:14px;border-top:1px solid #EEF2F4}
+th{font-weight:500;color:#55697A;font-size:13px;border-top:0}
+.bd{display:inline-block;font-size:12px;font-weight:500;border-radius:10px;padding:2px 9px;white-space:nowrap}
+.ok{background:#E3F4EA;color:#1F6B45}.wn{background:#FDF3DC;color:#7A4F00}.er{background:#FCE9E4;color:#9A2E1B}.mu{background:#EEF2F4;color:#33485A}
+.fld{display:flex;flex-direction:column;gap:6px;font-size:13px;color:#33485A;font-weight:500}
+.fld input{height:44px;border:1px solid #CBD6DD;border-radius:8px;padding:0 12px;font:inherit;font-size:15px;color:#0E2233;background:#FFFFFF;font-variant-numeric:tabular-nums}
+.fld small{font-weight:400;color:#55697A;font-size:12px}
+</style>
+</helmet>
+<div style="min-height: 1040px; background: #F7F9FA; color: #0E2233; font-family: Inter, system-ui, sans-serif; display: flex; flex-wrap: wrap">
+<aside style="flex: 1 1 232px; max-width: 256px; box-sizing: border-box; padding: 16px 12px; border-right: 1px solid #E3E9ED; display: flex; flex-direction: column">
+<button aria-label="Switch club, current club Graylyn Crest" style="display: flex; align-items: center; gap: 10px; padding: 8px; border: 0; background: transparent; border-radius: 8px; text-align: left; min-height: 48px">
+<span aria-hidden="true" style="width: 32px; height: 32px; border-radius: 8px; background: #0B5F63; color: #FFFFFF; display: flex; align-items: center; justify-content: center; font-family: Manrope, sans-serif; font-weight: 700; font-size: 13px">GC</span>
+<span style="flex: 1; min-width: 0"><span style="display: block; font-weight: 600; font-size: 14px; color: #0E2233">Graylyn Crest</span><span style="display: block; font-size: 12px; color: #55697A">2027 season</span></span>
+<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#55697A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 9l4-4 4 4M8 15l4 4 4-4"/></svg>
+</button>
+<label style="margin: 12px 0 4px; display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 12px; border: 1px solid #E3E9ED; border-radius: 8px; background: #FFFFFF">
+<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#55697A" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+<input type="search" aria-label="Search members, payments and parties" placeholder="Search" style="flex: 1; min-width: 0; border: 0; outline: 0; font: inherit; font-size: 14px; color: #0E2233; background: transparent">
+<span style="font-size: 12px; color: #55697A; border: 1px solid #E3E9ED; border-radius: 4px; padding: 1px 5px">⌘K</span>
+</label>
+<nav aria-label="Main" style="display: flex; flex-direction: column; gap: 2px">
+<div class="grp">Pool</div>
+<a class="nv" href="Today.dc.html">Today</a>
+<a class="nv" href="#">Check-in</a>
+<a class="nv" href="Members.dc.html">Members <span class="num" style="font-size: 12px; color: #55697A">340</span></a>
+<a class="nv" href="#">Guest passes</a>
+<div class="grp">Money</div>
+<a class="nv" href="#">Payments</a>
+<a class="nv" href="#">Installments <span class="num" style="font-size: 12px; background: #FDF3DC; color: #7A4F00; border-radius: 10px; padding: 1px 7px">4</span></a>
+<a class="nv" href="#">Parties</a>
+<div class="grp">Club</div>
+<a class="nv" href="#">Reports</a>
+<a class="nv" href="#">Staff</a>
+<a class="nv on" href="Pricing.dc.html">Settings</a>
+</nav>
+<div style="margin-top: auto; padding: 12px 8px 4px; display: flex; align-items: center; gap: 10px; border-top: 1px solid #E3E9ED">
+<span aria-hidden="true" style="width: 32px; height: 32px; border-radius: 50%; background: #E3E9ED; color: #33485A; display: flex; align-items: center; justify-content: center; font-weight: 600; font-size: 13px">KP</span>
+<span><span style="display: block; font-size: 14px; font-weight: 500">Kevin P.</span><span style="display: block; font-size: 12px; color: #55697A">Club admin</span></span>
+</div>
+</aside>
+<main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: 28px 40px 0; display: flex; flex-direction: column; gap: 16px">
+<div><div style="font-size: 13px; color: #55697A">Settings</div><h1 style="margin: 0; font-family: Manrope, sans-serif; font-weight: 600; font-size: 24px; letter-spacing: -0.01em; margin-top: 4px">Pricing</h1></div>
+<nav aria-label="Settings sections" style="display: flex; flex-wrap: wrap; gap: 4px 24px; border-bottom: 1px solid #E3E9ED"><a href="#" style="padding: 12px 2px; text-decoration: none; font-size: 14px; color: #55697A; border-bottom: 2px solid transparent">Club profile</a><a href="#" style="padding: 12px 2px; text-decoration: none; font-size: 14px; color: #083F42; font-weight: 600; border-bottom: 2px solid #0B5F63">Pricing</a><a href="#" style="padding: 12px 2px; text-decoration: none; font-size: 14px; color: #55697A; border-bottom: 2px solid transparent">Installments</a><a href="#" style="padding: 12px 2px; text-decoration: none; font-size: 14px; color: #55697A; border-bottom: 2px solid transparent">Parties</a><a href="#" style="padding: 12px 2px; text-decoration: none; font-size: 14px; color: #55697A; border-bottom: 2px solid transparent">Staff and roles</a><a href="#" style="padding: 12px 2px; text-decoration: none; font-size: 14px; color: #55697A; border-bottom: 2px solid transparent">Audit log</a></nav>
+<div style="display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start; padding-bottom: 24px">
+<div style="flex: 999 1 480px; min-width: 0; display: flex; flex-direction: column; gap: 20px">
+<section class="card" style="padding: 24px"><h2 style="font-family: Manrope, sans-serif; font-size: 16px; font-weight: 600; margin: 0">Membership</h2><p style="margin: 6px 0 20px; font-size: 14px; color: #55697A">A family's price is worked out from the ages they enter. They never pick a plan.</p><div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 20px"><label class="fld" for="p1">Adult price<input id="p1" type="text" inputmode="decimal" value="$250"><small>Per adult, per season</small></label><label class="fld" for="p2">Child price<input id="p2" type="text" inputmode="decimal" value="$150"><small>Per child, per season</small></label><label class="fld" for="p3">Counts as a child up to age<input id="p3" type="text" inputmode="decimal" value="20"><small>21 and over pays the adult price</small></label><label class="fld" for="p4">Most people per household<input id="p4" type="text" inputmode="decimal" value="8"><small>Larger families contact the club</small></label></div></section>
+<section class="card" style="padding: 24px"><h2 style="font-family: Manrope, sans-serif; font-size: 16px; font-weight: 600; margin: 0">Add-ons</h2><p style="margin: 6px 0 20px; font-size: 14px; color: #55697A">Extras a family can add during registration.</p><div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 20px"><label class="fld" for="p5">Babysitter pass<input id="p5" type="text" inputmode="decimal" value="$100"><small>Per season</small></label><label class="fld" for="p6">Passes per household<input id="p6" type="text" inputmode="decimal" value="1"><small>An admin can approve more</small></label></div></section>
+<section class="card" style="padding: 24px"><h2 style="font-family: Manrope, sans-serif; font-size: 16px; font-weight: 600; margin: 0">Guest passes</h2><p style="margin: 6px 0 20px; font-size: 14px; color: #55697A">Sold at the gate or by members ahead of a visit.</p><div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 20px"><label class="fld" for="p7">Adult guest<input id="p7" type="text" inputmode="decimal" value="$10"><small>Per visit</small></label><label class="fld" for="p8">Child guest<input id="p8" type="text" inputmode="decimal" value="$5"><small>Per visit</small></label></div></section>
+</div>
+<aside class="card" aria-labelledby="p-prev" style="flex: 1 1 300px; max-width: 380px; min-width: 0; padding: 24px; box-sizing: border-box">
+<h2 id="p-prev" style="font-family: Manrope, sans-serif; font-size: 16px; font-weight: 600; margin: 0">What a family will pay</h2>
+<p style="margin: 6px 0 16px; font-size: 14px; color: #55697A">A live example using the prices on this page.</p>
+<div style="display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px"><button style="height: 36px; padding: 0 12px; border-radius: 8px; border: 1px solid #CBD6DD; background: #FFFFFF; color: #33485A; font-size: 13px">2 adults</button><button style="height: 36px; padding: 0 12px; border-radius: 8px; border: 1px solid #CBD6DD; background: #FFFFFF; color: #33485A; font-size: 13px">2 children</button><button style="height: 36px; padding: 0 12px; border-radius: 8px; border: 1px solid #CBD6DD; background: #FFFFFF; color: #33485A; font-size: 13px">Babysitter pass</button></div>
+<div style="display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; font-size: 14px; "><span>2 adults × $250</span><span class="num">$500</span></div><div style="display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; font-size: 14px; "><span>2 children × $150</span><span class="num">$300</span></div><div style="display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; font-size: 14px; "><span>Babysitter pass</span><span class="num">$100</span></div>
+<div style="border-top: 1px solid #EEF2F4; margin-top: 6px"><div style="display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; font-size: 14px; font-weight: 600"><span>Season total</span><span class="num">$900</span></div></div>
+<div style="margin-top: 12px; padding: 12px 14px; border-radius: 8px; background: #F1F7F7; font-size: 13px; color: #33485A">Or 3 installments of $300, the last due May 28.</div>
+</aside>
+</div>
+<div style="margin: auto -40px 0; padding: 14px 40px; background: #FFFFFF; border-top: 1px solid #E3E9ED; display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between">
+<div style="font-size: 13px; color: #55697A"><span class="bd wn" style="margin-right: 8px">2 unsaved changes</span>Last saved by Amy R. on Dec 12, 2026. <a href="#" style="font-weight: 500">View history</a></div>
+<div style="display: flex; gap: 8px"><button style="height: 44px; padding: 0 16px; border-radius: 8px; border: 1px solid #CBD6DD; background: #FFFFFF; color: #0E2233; font-weight: 500; font-size: 14px">Discard</button><button style="height: 44px; padding: 0 18px; border-radius: 8px; border: 0; background: #0B5F63; color: #FFFFFF; font-weight: 600; font-size: 14px">Save changes</button></div>
+</div>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1040}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

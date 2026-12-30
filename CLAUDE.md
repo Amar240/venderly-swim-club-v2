@@ -25,6 +25,16 @@ React + Vite + Tailwind + shadcn frontend in `frontend/`. Design: `GRAYLYN_PLATF
   `src/handlers/admin.ts`, `tests/middleware/adminAuth.test.ts`, `tests/integration/adminStaff.test.ts`.
 - Comment only non-obvious logic.
 
+## UI rules (frontend work)
+- `docs/design/DESIGN_SYSTEM.md` is the source of truth for look and behaviour. Read it before
+  any frontend change. `docs/design/reference/*.html` are the approved mockups: match them.
+- Use the design tokens (Tailwind theme / CSS variables). Never hard-code a hex value, font or
+  one-off spacing in a component.
+- Build from the shared components in `frontend/src/components/ui`. Extend one before creating a new one.
+- Every screen ships with loading, empty, filtered-to-zero and error states, works by keyboard
+  alone, and works at 375px wide.
+- No new UI dependency without asking first.
+
 ## Definition of done for every piece
 1. `npx tsc --noEmit` passes (and `cd frontend && npx tsc -b` for frontend work).
 2. `npm test` passes; new behaviour has unit tests. API work also has integration tests (see `TESTING.md`).

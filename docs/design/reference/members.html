@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Members, club dashboard</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#F7F9FA}
+a{color:#0B5F63}a:hover{color:#083F42}
+button{font:inherit;cursor:pointer}
+.nv{display:flex;align-items:center;justify-content:space-between;min-height:40px;padding:0 12px;border-radius:8px;color:#33485A;text-decoration:none;font-size:14px}
+.nv:hover{background:#EEF2F4;color:#0E2233}
+.nv.on{background:#E6F1F1;color:#083F42;font-weight:600}
+.grp{font-size:12px;color:#55697A;padding:18px 12px 6px}
+.card{background:#FFFFFF;border:1px solid #E3E9ED;border-radius:12px}
+.num{font-variant-numeric:tabular-nums}
+td,th{padding:13px 16px;text-align:left;font-size:14px;border-top:1px solid #EEF2F4}
+th{font-weight:500;color:#55697A;font-size:13px;border-top:0}
+.bd{display:inline-block;font-size:12px;font-weight:500;border-radius:10px;padding:2px 9px;white-space:nowrap}
+.ok{background:#E3F4EA;color:#1F6B45}.wn{background:#FDF3DC;color:#7A4F00}.er{background:#FCE9E4;color:#9A2E1B}.mu{background:#EEF2F4;color:#33485A}
+.fld{display:flex;flex-direction:column;gap:6px;font-size:13px;color:#33485A;font-weight:500}
+.fld input{height:44px;border:1px solid #CBD6DD;border-radius:8px;padding:0 12px;font:inherit;font-size:15px;color:#0E2233;background:#FFFFFF;font-variant-numeric:tabular-nums}
+.fld small{font-weight:400;color:#55697A;font-size:12px}
+</style>
+</helmet>
+<div style="min-height: 1040px; background: #F7F9FA; color: #0E2233; font-family: Inter, system-ui, sans-serif; display: flex; flex-wrap: wrap">
+<aside style="flex: 1 1 232px; max-width: 256px; box-sizing: border-box; padding: 16px 12px; border-right: 1px solid #E3E9ED; display: flex; flex-direction: column">
+<button aria-label="Switch club, current club Graylyn Crest" style="display: flex; align-items: center; gap: 10px; padding: 8px; border: 0; background: transparent; border-radius: 8px; text-align: left; min-height: 48px">
+<span aria-hidden="true" style="width: 32px; height: 32px; border-radius: 8px; background: #0B5F63; color: #FFFFFF; display: flex; align-items: center; justify-content: center; font-family: Manrope, sans-serif; font-weight: 700; font-size: 13px">GC</span>
+<span style="flex: 1; min-width: 0"><span style="display: block; font-weight: 600; font-size: 14px; color: #0E2233">Graylyn Crest</span><span style="display: block; font-size: 12px; color: #55697A">2027 season</span></span>
+<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#55697A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 9l4-4 4 4M8 15l4 4 4-4"/></svg>
+</button>
+<label style="margin: 12px 0 4px; display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 12px; border: 1px solid #E3E9ED; border-radius: 8px; background: #FFFFFF">
+<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#55697A" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+<input type="search" aria-label="Search members, payments and parties" placeholder="Search" style="flex: 1; min-width: 0; border: 0; outline: 0; font: inherit; font-size: 14px; color: #0E2233; background: transparent">
+<span style="font-size: 12px; color: #55697A; border: 1px solid #E3E9ED; border-radius: 4px; padding: 1px 5px">⌘K</span>
+</label>
+<nav aria-label="Main" style="display: flex; flex-direction: column; gap: 2px">
+<div class="grp">Pool</div>
+<a class="nv" href="Today.dc.html">Today</a>
+<a class="nv" href="#">Check-in</a>
+<a class="nv on" href="Members.dc.html">Members <span class="num" style="font-size: 12px; color: #55697A">340</span></a>
+<a class="nv" href="#">Guest passes</a>
+<div class="grp">Money</div>
+<a class="nv" href="#">Payments</a>
+<a class="nv" href="#">Installments <span class="num" style="font-size: 12px; background: #FDF3DC; color: #7A4F00; border-radius: 10px; padding: 1px 7px">4</span></a>
+<a class="nv" href="#">Parties</a>
+<div class="grp">Club</div>
+<a class="nv" href="#">Reports</a>
+<a class="nv" href="#">Staff</a>
+<a class="nv" href="Pricing.dc.html">Settings</a>
+</nav>
+<div style="margin-top: auto; padding: 12px 8px 4px; display: flex; align-items: center; gap: 10px; border-top: 1px solid #E3E9ED">
+<span aria-hidden="true" style="width: 32px; height: 32px; border-radius: 50%; background: #E3E9ED; color: #33485A; display: flex; align-items: center; justify-content: center; font-weight: 600; font-size: 13px">KP</span>
+<span><span style="display: block; font-size: 14px; font-weight: 500">Kevin P.</span><span style="display: block; font-size: 12px; color: #55697A">Club admin</span></span>
+</div>
+</aside>
+<main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: 28px 40px 48px; display: flex; flex-direction: column; gap: 16px">
+<div style="display: flex; flex-wrap: wrap; gap: 12px 16px; align-items: center; justify-content: space-between">
+<h1 style="margin: 0; font-family: Manrope, sans-serif; font-weight: 600; font-size: 24px; letter-spacing: -0.01em">Members</h1>
+<div style="display: flex; gap: 8px; flex-wrap: wrap"><button style="height: 44px; padding: 0 16px; border-radius: 8px; border: 1px solid #CBD6DD; background: #FFFFFF; color: #0E2233; font-weight: 500; font-size: 14px">Export</button><button style="height: 44px; padding: 0 18px; border-radius: 8px; border: 0; background: #0B5F63; color: #FFFFFF; font-weight: 600; font-size: 14px">Add household</button></div>
+</div>
+<nav aria-label="Member views" style="display: flex; flex-wrap: wrap; gap: 4px 24px; border-bottom: 1px solid #E3E9ED">
+<a href="#" style="padding: 12px 2px; text-decoration: none; font-size: 14px; color: #083F42; font-weight: 600; border-bottom: 2px solid #0B5F63">All households <span class="num" style="font-size: 12px; font-weight: 400; color: #55697A">340</span></a><a href="#" style="padding: 12px 2px; text-decoration: none; font-size: 14px; color: #55697A; border-bottom: 2px solid transparent">Paid in full <span class="num" style="font-size: 12px; font-weight: 400; color: #55697A">286</span></a><a href="#" style="padding: 12px 2px; text-decoration: none; font-size: 14px; color: #55697A; border-bottom: 2px solid transparent">On installments <span class="num" style="font-size: 12px; font-weight: 400; color: #55697A">38</span></a><a href="#" style="padding: 12px 2px; text-decoration: none; font-size: 14px; color: #55697A; border-bottom: 2px solid transparent">Overdue <span class="num" style="font-size: 12px; font-weight: 400; color: #55697A">4</span></a><a href="#" style="padding: 12px 2px; text-decoration: none; font-size: 14px; color: #55697A; border-bottom: 2px solid transparent">Not renewed <span class="num" style="font-size: 12px; font-weight: 400; color: #55697A">12</span></a>
+</nav>
+<div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center">
+<button style="height: 36px; padding: 0 12px; border-radius: 8px; border: 1px solid #CBD6DD; background: #FFFFFF; color: #33485A; font-size: 13px">Status: any</button><button style="height: 36px; padding: 0 12px; border-radius: 8px; border: 1px solid #CBD6DD; background: #FFFFFF; color: #33485A; font-size: 13px">Has babysitter pass</button><button style="height: 36px; padding: 0 12px; border-radius: 8px; border: 1px solid #CBD6DD; background: #FFFFFF; color: #33485A; font-size: 13px">Visited this week</button><button style="height: 36px; padding: 0 12px; border-radius: 8px; border: 1px solid #CBD6DD; background: #FFFFFF; color: #33485A; font-size: 13px">+ Add filter</button>
+<span style="margin-left: auto; font-size: 13px; color: #55697A">Showing 8 of 340</span>
+</div>
+<div style="display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start">
+<section class="card" aria-label="Households" style="flex: 999 1 520px; min-width: 0; overflow-x: auto">
+<table style="width: 100%; border-collapse: collapse; min-width: 640px">
+<thead><tr><th scope="col" style="width: 16px"><input type="checkbox" aria-label="Select all" style="width: 16px; height: 16px"></th><th scope="col">Household</th><th scope="col">People</th><th scope="col">Season total</th><th scope="col">Balance</th><th scope="col">Status</th><th scope="col">Last visit</th></tr></thead>
+<tbody>
+<tr><td><input type="checkbox" aria-label="Select Morgan" style="width: 16px; height: 16px"></td><td style="font-weight: 500"><a href="#" style="color: #0E2233; text-decoration: none">Morgan</a></td><td style="color: #33485A">2 adults, 2 children</td><td class="num">$800</td><td class="num">$0</td><td><span class="bd ok">Paid in full</span></td><td style="color: #55697A">Today</td></tr>
+<tr><td><input type="checkbox" aria-label="Select Okafor" style="width: 16px; height: 16px"></td><td style="font-weight: 500"><a href="#" style="color: #0E2233; text-decoration: none">Okafor</a></td><td style="color: #33485A">2 adults, 1 child</td><td class="num">$650</td><td class="num">$0</td><td><span class="bd ok">Paid in full</span></td><td style="color: #55697A">Today</td></tr>
+<tr><td><input type="checkbox" aria-label="Select Chen" style="width: 16px; height: 16px"></td><td style="font-weight: 500"><a href="#" style="color: #0E2233; text-decoration: none">Chen</a></td><td style="color: #33485A">2 adults, 1 child, babysitter</td><td class="num">$750</td><td class="num">$0</td><td><span class="bd ok">Paid in full</span></td><td style="color: #55697A">Today</td></tr>
+<tr style="background: #F1F7F7"><td><input type="checkbox" aria-label="Select Haddad" style="width: 16px; height: 16px"></td><td style="font-weight: 500"><a href="#" style="color: #0E2233; text-decoration: none">Haddad</a></td><td style="color: #33485A">2 adults, 2 children, babysitter</td><td class="num">$900</td><td class="num">$300</td><td><span class="bd er">Overdue</span></td><td style="color: #55697A">Today</td></tr>
+<tr><td><input type="checkbox" aria-label="Select Rivera" style="width: 16px; height: 16px"></td><td style="font-weight: 500"><a href="#" style="color: #0E2233; text-decoration: none">Rivera</a></td><td style="color: #33485A">2 adults, 3 children</td><td class="num">$950</td><td class="num">$0</td><td><span class="bd ok">Paid in full</span></td><td style="color: #55697A">Today</td></tr>
+<tr><td><input type="checkbox" aria-label="Select Novak" style="width: 16px; height: 16px"></td><td style="font-weight: 500"><a href="#" style="color: #0E2233; text-decoration: none">Novak</a></td><td style="color: #33485A">2 adults</td><td class="num">$500</td><td class="num">$250</td><td><span class="bd wn">Installments, 1 of 2</span></td><td style="color: #55697A">Today</td></tr>
+<tr><td><input type="checkbox" aria-label="Select Lindqvist" style="width: 16px; height: 16px"></td><td style="font-weight: 500"><a href="#" style="color: #0E2233; text-decoration: none">Lindqvist</a></td><td style="color: #33485A">2 adults, 2 children</td><td class="num">$800</td><td class="num">$400</td><td><span class="bd er">Overdue</span></td><td style="color: #55697A">Jun 9</td></tr>
+<tr><td><input type="checkbox" aria-label="Select Park" style="width: 16px; height: 16px"></td><td style="font-weight: 500"><a href="#" style="color: #0E2233; text-decoration: none">Park</a></td><td style="color: #33485A">1 adult</td><td class="num">$250</td><td class="num">$250</td><td><span class="bd mu">Not renewed</span></td><td style="color: #55697A">Aug 30, 2026</td></tr>
+</tbody>
+</table>
+</section>
+<aside class="card" aria-labelledby="m-detail" style="flex: 1 1 320px; max-width: 400px; min-width: 0; padding: 24px; box-sizing: border-box">
+<div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 12px">
+<div><h2 id="m-detail" style="font-family: Manrope, sans-serif; font-size: 16px; font-weight: 600; margin: 0; font-size: 18px">Haddad household</h2><div style="font-size: 13px; color: #55697A; margin-top: 4px">Member since 2021 · 100 Example Lane</div></div>
+<span class="bd er">Overdue</span>
+</div>
+<div style="display: flex; gap: 8px; margin-top: 16px; flex-wrap: wrap"><button style="height: 44px; padding: 0 18px; border-radius: 8px; border: 0; background: #0B5F63; color: #FFFFFF; font-weight: 600; font-size: 14px">Charge card ending 4417</button><button style="height: 44px; padding: 0 16px; border-radius: 8px; border: 1px solid #CBD6DD; background: #FFFFFF; color: #0E2233; font-weight: 500; font-size: 14px">Send reminder</button></div>
+<h3 style="font-size: 13px; font-weight: 500; color: #55697A; margin: 24px 0 4px">People</h3>
+<div style="display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; font-size: 14px"><span>Sam Haddad</span><span style="color: #55697A">Adult, 41</span></div><div style="display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; font-size: 14px"><span>Lena Haddad</span><span style="color: #55697A">Adult, 39</span></div><div style="display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; font-size: 14px"><span>Mia Haddad</span><span style="color: #55697A">Child, 11</span></div><div style="display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; font-size: 14px"><span>Theo Haddad</span><span style="color: #55697A">Child, 7</span></div><div style="display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; font-size: 14px"><span>Babysitter pass</span><span style="color: #55697A">1 of 1 used</span></div>
+<h3 style="font-size: 13px; font-weight: 500; color: #55697A; margin: 20px 0 4px; padding-top: 16px; border-top: 1px solid #EEF2F4">Payment plan, 3 installments</h3>
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 9px 0; font-size: 14px"><span class="num" style="color: #33485A; flex: 1">Mar 1</span><span class="num" style="flex: 1">$300</span><span class="bd ok">Paid</span></div><div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 9px 0; font-size: 14px"><span class="num" style="color: #33485A; flex: 1">Apr 15</span><span class="num" style="flex: 1">$300</span><span class="bd ok">Paid today</span></div><div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 9px 0; font-size: 14px"><span class="num" style="color: #33485A; flex: 1">May 28</span><span class="num" style="flex: 1">$300</span><span class="bd er">Overdue</span></div>
+<div style="display: flex; justify-content: space-between; padding-top: 12px; margin-top: 6px; border-top: 1px solid #EEF2F4; font-size: 14px; font-weight: 600"><span>Balance</span><span class="num">$300</span></div>
+<a href="#" style="display: inline-block; margin-top: 18px; font-size: 14px; font-weight: 500">Open full profile</a>
+</aside>
+</div>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1040}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>
