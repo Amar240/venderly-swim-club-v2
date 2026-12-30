@@ -1,10 +1,12 @@
 import { Router } from "express";
 import {
   createClub,
+  getRegistrationEvent,
   inviteClubAdmin,
   listClubAdmins,
   listClubs,
-  refuseInternalClub,
+  listRegistrationEvents,
+  requireCustomerClub,
   resendAdminInvite,
   setWebhookSecret
 } from "../handlers/platform";
@@ -18,8 +20,10 @@ platformRouter.use(platformAuth);
 
 platformRouter.get("/clubs", listClubs);
 platformRouter.post("/clubs", createClub);
-platformRouter.use("/clubs/:id", refuseInternalClub);
+platformRouter.use("/clubs/:id", requireCustomerClub);
 platformRouter.get("/clubs/:id/admins", listClubAdmins);
 platformRouter.post("/clubs/:id/admins", inviteClubAdmin);
 platformRouter.post("/clubs/:id/admins/:staffId/resend-invite", resendAdminInvite);
 platformRouter.post("/clubs/:id/webhook-secret", setWebhookSecret);
+platformRouter.get("/clubs/:id/registration-events", listRegistrationEvents);
+platformRouter.get("/clubs/:id/registration-events/:eventId", getRegistrationEvent);

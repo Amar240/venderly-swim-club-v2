@@ -69,7 +69,9 @@ describe("Platform clubs API (integration)", () => {
     ["get", "/clubs/any/admins"],
     ["post", "/clubs/any/admins"],
     ["post", "/clubs/any/admins/any/resend-invite"],
-    ["post", "/clubs/any/webhook-secret"]
+    ["post", "/clubs/any/webhook-secret"],
+    ["get", "/clubs/any/registration-events"],
+    ["get", "/clubs/any/registration-events/any"]
   ] as const)("rejects a club admin on %s %s", async (method, path) => {
     const response = await call(method, path, method === "post" ? newClub : undefined, clubAdminToken);
 
@@ -119,6 +121,9 @@ describe("Platform clubs API (integration)", () => {
   it("hides the Venderly team's own club from the list and from every route about one club", async () => {
     const internal = await prisma.club.create({ data: { name: "Venderly", slug: "venderly", isInternal: true } });
     const colleague = await seedStaff({ clubId: internal.id, email: "colleague@example.com", role: "ADMIN" });
+    const event = await prisma.webhookEvent.create({
+      data: { clubId: internal.id, endpoint: "registration", rawPayload: {} }
+    });
     const before = await countCreated();
 
     const list = await call("get", "/clubs");
@@ -128,7 +133,9 @@ describe("Platform clubs API (integration)", () => {
       await call("get", `/clubs/${internal.id}/admins`),
       await call("post", `/clubs/${internal.id}/admins`, { adminName: "Pat Lee", adminEmail: "pat@example.com" }),
       await call("post", `/clubs/${internal.id}/admins/${colleague.id}/resend-invite`),
-      await call("post", `/clubs/${internal.id}/webhook-secret`)
+      await call("post", `/clubs/${internal.id}/webhook-secret`),
+      await call("get", `/clubs/${internal.id}/registration-events`),
+      await call("get", `/clubs/${internal.id}/registration-events/${event.id}`)
     ];
     for (const response of responses) {
       expect(response.status).toBe(404);
@@ -350,6 +357,85 @@ describe("Platform clubs API (integration)", () => {
 
     expect(response.status).toBe(404);
     expect(await prisma.platformAuditLog.count()).toBe(0);
+  });
+
+  describe("registration events", () => {
+    const rawPayload = { first_name: "Test", "Adult Count": "2" };
+    const seedEvent = (clubId: string | null, endpoint = "registration", receivedAt = new Date()) =>
+      prisma.webhookEvent.create({ data: { clubId, endpoint, rawPayload, receivedAt } });
+
+    it("lists only that club's 20 newest registrations, without what the family sent", async () => {
+      const otherClub = await prisma.club.create({ data: { name: "Other", slug: "other" } });
+      const start = Date.now();
+      const events = [];
+      for (let minute = 0; minute < 21; minute += 1) {
+        events.push(await seedEvent(homeClubId, "registration", new Date(start + minute * 60_000)));
+      }
+      await seedEvent(homeClubId, "signup");
+      await seedEvent(otherClub.id);
+      await seedEvent(null);
+
+      const response = await call("get", `/clubs/${homeClubId}/registration-events`);
+
+      expect(response.status).toBe(200);
+      const newestFirst = events.reverse().slice(0, 20);
+      expect(response.body.data.events).toEqual(
+        newestFirst.map(({ id, receivedAt }) => ({
+          id,
+          receivedAt: receivedAt.toISOString(),
+          status: "RECEIVED",
+          errorMessage: null
+        }))
+      );
+      expect(await prisma.platformAuditLog.count()).toBe(0);
+    });
+
+    it("shows one registration in full, keeps it out of caches and records who looked", async () => {
+      const event = await seedEvent(homeClubId);
+
+      const response = await call("get", `/clubs/${homeClubId}/registration-events/${event.id}`);
+
+      expect(response.status).toBe(200);
+      expect(response.headers["cache-control"]).toBe("no-store");
+      expect(response.body.data.event).toEqual({
+        id: event.id,
+        receivedAt: event.receivedAt.toISOString(),
+        status: "RECEIVED",
+        errorMessage: null,
+        rawPayload
+      });
+      expect(await prisma.platformAuditLog.findMany()).toEqual([
+        expect.objectContaining({
+          actorStaffId: platformAdminId,
+          action: "club.registration_event.viewed",
+          targetType: "club",
+          targetId: homeClubId,
+          metadata: { eventId: event.id }
+        })
+      ]);
+    });
+
+    it("refuses another club's event, an event with no club and other kinds of event, and records nothing", async () => {
+      const otherClub = await prisma.club.create({ data: { name: "Other", slug: "other" } });
+      const refused = [await seedEvent(otherClub.id), await seedEvent(null), await seedEvent(homeClubId, "signup")];
+
+      for (const event of refused) {
+        const response = await call("get", `/clubs/${homeClubId}/registration-events/${event.id}`);
+        expect(response.status).toBe(404);
+        expect(response.body.error.code).toBe("REGISTRATION_EVENT_NOT_FOUND");
+      }
+      expect(await prisma.platformAuditLog.count()).toBe(0);
+    });
+
+    it("answers 404 for an unknown club", async () => {
+      const event = await seedEvent(homeClubId);
+
+      for (const path of ["", `/${event.id}`]) {
+        const response = await call("get", `/clubs/nope/registration-events${path}`);
+        expect(response.status).toBe(404);
+        expect(response.body.error.code).toBe("CLUB_NOT_FOUND");
+      }
+    });
   });
 
   it("refuses a platform admin whose home club has been closed", async () => {

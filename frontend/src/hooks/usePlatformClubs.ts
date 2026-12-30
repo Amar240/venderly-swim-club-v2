@@ -4,8 +4,10 @@ import {
   type AdminInviteResult,
   type ClubAdmin,
   createWebhookSecret,
+  getRegistrationEvent,
   listClubAdmins,
   listClubs,
+  listRegistrationEvents,
   resendAdminInvite
 } from "../lib/api";
 import { describePlatformError } from "../lib/apiErrors";
@@ -17,6 +19,25 @@ export const usePlatformClubs = () => useQuery({ queryKey: PLATFORM_CLUBS_KEY, q
 // Starts with the clubs key, so refreshing the clubs refreshes an open admin list too.
 export const useClubAdmins = (clubId: string) =>
   useQuery({ queryKey: [...PLATFORM_CLUBS_KEY, clubId, "admins"], queryFn: () => listClubAdmins(clubId) });
+
+export const useRegistrationEvents = (clubId: string) =>
+  useQuery({
+    queryKey: [...PLATFORM_CLUBS_KEY, clubId, "registration-events"],
+    queryFn: () => listRegistrationEvents(clubId)
+  });
+
+/**
+ * Loads once per opening and never by itself again, because the server records every load as a view.
+ * The key does not start with the clubs key, so refreshing the clubs leaves it alone.
+ */
+export const useRegistrationEvent = (clubId: string, eventId: string) =>
+  useQuery({
+    queryKey: ["platform", "registration-event", clubId, eventId],
+    queryFn: () => getRegistrationEvent(clubId, eventId),
+    staleTime: Infinity,
+    gcTime: 0, // Forget the family's details as soon as the dialog closes.
+    retry: false
+  });
 
 export const useCreateWebhookSecret = (clubId: string) => {
   const queryClient = useQueryClient();

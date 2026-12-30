@@ -4,6 +4,7 @@ import { z } from "zod";
 import { sendAdminInvite } from "../lib/adminInvite";
 import { prisma } from "../lib/prisma";
 import { createUnusablePinHash } from "../lib/staffPins";
+import { REGISTRATION_ENDPOINT } from "../lib/webhookEventLog";
 import { createWebhookSecret, hashWebhookSecret } from "../lib/webhookSecret";
 import { HttpError } from "../middleware/errorHandler";
 import type { StaffResponse } from "../middleware/jwtAuth";
@@ -12,6 +13,7 @@ const RESEND_ACTION = "club.admin_invite_resend";
 const RESEND_FAILED_ACTION = "club.admin_invite_resend_failed";
 const MAX_RESENDS_PER_WINDOW = 3;
 const RESEND_WINDOW_MS = 60 * 60 * 1000;
+const REGISTRATION_EVENTS_SHOWN = 20;
 
 const nameSchema = (label: string) =>
   z
@@ -44,6 +46,15 @@ export const createClubSchema = inviteAdminSchema.extend({
 
 const clubParamsSchema = z.object({ id: z.string().min(1) });
 const clubAdminParamsSchema = clubParamsSchema.extend({ staffId: z.string().min(1) });
+
+const clubEventParamsSchema = clubParamsSchema.extend({ eventId: z.string().min(1) });
+
+const registrationEventSelect = {
+  id: true,
+  receivedAt: true,
+  status: true,
+  errorMessage: true
+} satisfies Prisma.WebhookEventSelect;
 
 const adminSelect = { id: true, name: true, email: true } satisfies Prisma.StaffSelect;
 
@@ -85,12 +96,12 @@ const createClubAdmin = (
 const getInviterName = async (tx: Prisma.TransactionClient, id: string): Promise<string> =>
   (await tx.staff.findUniqueOrThrow({ where: { id }, select: { name: true } })).name;
 
-/** Hides the Venderly team's own club from every route under /clubs/:id. */
-export const refuseInternalClub: RequestHandler = async (req, _res, next) => {
+/** Every route under /clubs/:id answers 404 for an unknown club and for the Venderly team's own. */
+export const requireCustomerClub: RequestHandler = async (req, _res, next) => {
   try {
     const { id } = clubParamsSchema.parse(req.params);
     const club = await prisma.club.findUnique({ where: { id }, select: { isInternal: true } });
-    if (club?.isInternal) throw new HttpError(404, "CLUB_NOT_FOUND", "Club was not found");
+    if (!club || club.isInternal) throw new HttpError(404, "CLUB_NOT_FOUND", "Club was not found");
   } catch (error) {
     next(error);
     return;
@@ -347,6 +358,56 @@ export const setWebhookSecret: RequestHandler = async (req, res, next) => {
 
     res.set("Cache-Control", "no-store");
     res.status(201).json({ status: "ok", data: { secret, webhookSecretSetAt } });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/** The newest registrations a club was sent. Payloads hold personal details, so the list leaves them out. */
+export const listRegistrationEvents: RequestHandler = async (req, res, next) => {
+  try {
+    const { id: clubId } = clubParamsSchema.parse(req.params);
+    const events = await prisma.webhookEvent.findMany({
+      where: { clubId, endpoint: REGISTRATION_ENDPOINT },
+      orderBy: { receivedAt: "desc" },
+      take: REGISTRATION_EVENTS_SHOWN,
+      select: registrationEventSelect
+    });
+
+    res.json({ status: "ok", data: { events } });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/** One registration with everything the family sent. Every look is recorded. */
+export const getRegistrationEvent: RequestHandler = async (req, res, next) => {
+  try {
+    const actorStaffId = (res as StaffResponse).locals.staff.id;
+    const { id: clubId, eventId } = clubEventParamsSchema.parse(req.params);
+
+    // Together, so the details are never sent without a record of who saw them.
+    const event = await prisma.$transaction(async (tx) => {
+      const event = await tx.webhookEvent.findFirst({
+        where: { id: eventId, clubId, endpoint: REGISTRATION_ENDPOINT },
+        select: { ...registrationEventSelect, rawPayload: true }
+      });
+      if (!event) throw new HttpError(404, "REGISTRATION_EVENT_NOT_FOUND", "Registration event was not found");
+
+      await tx.platformAuditLog.create({
+        data: {
+          actorStaffId,
+          action: "club.registration_event.viewed",
+          targetType: "club",
+          targetId: clubId,
+          metadata: { eventId }
+        }
+      });
+      return event;
+    });
+
+    res.set("Cache-Control", "no-store");
+    res.json({ status: "ok", data: { event } });
   } catch (error) {
     next(error);
   }

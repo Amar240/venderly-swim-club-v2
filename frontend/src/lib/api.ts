@@ -480,6 +480,32 @@ export const createWebhookSecret = async (clubId: string): Promise<NewWebhookSec
   return response.data.data;
 };
 
+export interface RegistrationEventListItem {
+  id: string;
+  receivedAt: string;
+  status: WebhookEventStatus;
+  errorMessage: string | null;
+}
+
+export interface RegistrationEvent extends RegistrationEventListItem {
+  rawPayload: unknown;
+}
+
+export const listRegistrationEvents = async (clubId: string): Promise<RegistrationEventListItem[]> => {
+  const response = await api.get<{ data: { events: RegistrationEventListItem[] } }>(
+    `/platform/clubs/${clubId}/registration-events`
+  );
+  return response.data.data.events;
+};
+
+/** The server records each call as a view of the family's details. */
+export const getRegistrationEvent = async (clubId: string, eventId: string): Promise<RegistrationEvent> => {
+  const response = await api.get<{ data: { event: RegistrationEvent } }>(
+    `/platform/clubs/${clubId}/registration-events/${eventId}`
+  );
+  return response.data.data.event;
+};
+
 export const listClubAdmins = async (clubId: string): Promise<ClubAdminListItem[]> => {
   const response = await api.get<{ data: { admins: ClubAdminListItem[] } }>(`/platform/clubs/${clubId}/admins`);
   return response.data.data.admins;

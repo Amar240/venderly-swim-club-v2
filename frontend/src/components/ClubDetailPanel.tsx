@@ -8,6 +8,7 @@ import { formatDay } from "../lib/formatDay";
 import { ClubStatusBadge } from "./ClubStatusBadge";
 import { GhlConnection } from "./GhlConnection";
 import { InviteAdminForm } from "./InviteAdminForm";
+import { RegistrationEvents } from "./RegistrationEvents";
 import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
 import { Card } from "./ui/card";
@@ -118,6 +119,7 @@ const ClubDetails = ({
     </section>
 
     <GhlConnection key={club.id} club={club} />
+    <RegistrationEvents key={`registrations-${club.id}`} clubId={club.id} />
 
     <section className="mt-5 border-t border-hairline pt-4">
       <h3 id="invite-admin-title" className="mb-3 text-support font-medium text-muted-foreground">
