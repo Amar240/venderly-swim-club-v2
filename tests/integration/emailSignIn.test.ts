@@ -18,7 +18,7 @@ import { prisma } from "../../src/lib/prisma";
 import { signChallengeToken } from "../../src/lib/signInTokens";
 import { getTestApp } from "../helpers/app";
 import { resetDb } from "../helpers/reset";
-import { seedClub, seedStaff } from "../helpers/seed";
+import { seedClub, seedPricing, seedStaff } from "../helpers/seed";
 
 const PASSWORD = "correct horse battery staple";
 
@@ -51,7 +51,7 @@ describe("Email sign-in (integration)", () => {
   const wrongCode = (code: string) => (code === "000000" ? "111111" : "000000");
   const verify = (code: string) => post("/email/verify", { email, code });
 
-  const expectedClub = () => ({ id: clubId, name: "Test Club", slug: "test-club", isInternal: false });
+  const expectedClub = () => ({ id: clubId, name: "Test Club", slug: "test-club", isInternal: false, seasonYear: null });
 
   const seedPlatformAdmin = async () => {
     const staff = await seedStaff({ clubId, email, role: "ADMIN" });
@@ -113,6 +113,15 @@ describe("Email sign-in (integration)", () => {
     expect(jwt.decode(response.body.data.token)).not.toHaveProperty("platformAdmin");
     expect((await get("/admin/staff", response.body.data.token)).status).toBe(200);
     expect((await get("/platform/clubs", response.body.data.token)).status).toBe(403);
+  });
+
+  it("tells an admin the season their club saved", async () => {
+    await seedStaff({ clubId, email, role: "ADMIN" });
+    await seedPricing(clubId, 2027);
+
+    const response = await verify(await requestCode());
+
+    expect(response.body.data.club).toEqual({ ...expectedClub(), seasonYear: 2027 });
   });
 
   it("gives the same 401 for a wrong code and an unknown email", async () => {

@@ -4,7 +4,7 @@ import { useAuth } from "../hooks/useAuth";
 import { useDocumentTitle } from "../hooks/useDocumentTitle";
 import { useMemberships } from "../hooks/useMembers";
 import { getInitials } from "../lib/initials";
-import { getClubNavGroups } from "../lib/workspaces";
+import { getClubNavGroups, getSeasonLabel } from "../lib/workspaces";
 import { ConnectionNotice } from "./ConnectionNotice";
 import { DemoSessionBanner } from "./DemoSessionBanner";
 import { SettingsMenu } from "./SettingsMenu";
@@ -22,7 +22,7 @@ export const AppShell = ({ children }: { children: ReactNode }) => {
     <WorkspaceFrame
       tile={getInitials(clubName)}
       title={clubName}
-      subtitle={`${new Date().getFullYear()} season`}
+      subtitle={getSeasonLabel(club)}
       navGroups={getClubNavGroups(staff, householdCount)}
       UserMenu={SettingsMenu}
       search={<SearchPlaceholder />}

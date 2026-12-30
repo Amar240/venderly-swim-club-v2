@@ -5,7 +5,7 @@ import { getActiveDemoProspect } from "../lib/demoAccess";
 import { prisma } from "../lib/prisma";
 import { resetSampleDemoActivity } from "../lib/sampleDemoActivity";
 import { generateUniqueStaffPin } from "../lib/staffPins";
-import { signStaffToken } from "../lib/staffTokens";
+import { signStaffToken, toSessionClub } from "../lib/staffTokens";
 import { HttpError } from "../middleware/errorHandler";
 import { createDemoRateLimit } from "../middleware/demoRateLimit";
 import { jwtAuth, type StaffResponse } from "../middleware/jwtAuth";
@@ -127,7 +127,7 @@ demoAdminSessionRouter.post("/:clubId/admin-session", sessionRateLimit, async (r
         role: "ADMIN",
         demoAdmin: true
       },
-      club: { id: club.id, name: club.name, slug: club.slug, isInternal: club.isInternal }
+      club: toSessionClub(club)
     });
   } catch (error) {
     next(error);

@@ -16,6 +16,8 @@ export interface SessionClub {
   slug: string;
   /** True for the Venderly team's own club, which has no dashboard. */
   isInternal: boolean;
+  /** The season the club last saved prices for. Null until it has any. */
+  seasonYear: number | null;
 }
 
 /** What every sign-in response returns. */
@@ -55,6 +57,12 @@ export const authStore = {
     staff = session.staff;
     club = session.club;
     demoTempPin = options?.demoTempPin ?? null;
+    notify();
+  },
+  /** After an admin saves pricing, so nobody has to sign in again to see the new season. */
+  setSeasonYear: (seasonYear: number): void => {
+    if (!club) return;
+    club = { ...club, seasonYear };
     notify();
   },
   clear: (): void => {

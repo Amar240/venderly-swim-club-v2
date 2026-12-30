@@ -18,7 +18,7 @@ import {
   type SignInStaff
 } from "../lib/loginCodes";
 import { readChallengeToken, readSetupToken, signChallengeToken, signSetupToken } from "../lib/signInTokens";
-import { sessionClubSelect, signStaffToken } from "../lib/staffTokens";
+import { sessionClubSelect, signStaffToken, toSessionClub } from "../lib/staffTokens";
 
 const clubSlugSchema = z.string().trim().toLowerCase().min(1).max(100);
 const clubParamsSchema = z.object({ slug: clubSlugSchema });
@@ -108,7 +108,7 @@ authRouter.post("/login", async (req, res, next) => {
       data: {
         token: signed.token,
         staff: { ...staff, ...(demo.isDemo ? { demoAdmin: true } : {}) },
-        club
+        club: toSessionClub(club)
       }
     });
   } catch (error) {
@@ -152,7 +152,7 @@ const createEmailSession = (staff: SignInStaff, amr: "email_code" | "password+em
       role: staff.role,
       ...(platformAdmin ? { platformAdmin: true } : {})
     },
-    club: staff.club
+    club: toSessionClub(staff.club)
   };
 };
 

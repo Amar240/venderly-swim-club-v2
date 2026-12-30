@@ -3,8 +3,27 @@ import type { Prisma, StaffRole } from "@prisma/client";
 import { HttpError } from "../middleware/errorHandler";
 import type { AuthMethod } from "../types";
 
-/** The club details every sign-in response carries, so the app can show whose club it is. */
-export const sessionClubSelect = { id: true, name: true, slug: true, isInternal: true } satisfies Prisma.ClubSelect;
+export const sessionClubSelect = {
+  id: true,
+  name: true,
+  slug: true,
+  isInternal: true,
+  settings: { select: { seasonYear: true } }
+} satisfies Prisma.ClubSelect;
+
+type SessionClubRow = Prisma.ClubGetPayload<{ select: typeof sessionClubSelect }>;
+
+/**
+ * The club details every sign-in response carries, so the app can show whose club it is.
+ * The season is here because pool staff may not read the pricing settings. Null means no pricing yet.
+ */
+export const toSessionClub = ({ id, name, slug, isInternal, settings }: SessionClubRow) => ({
+  id,
+  name,
+  slug,
+  isInternal,
+  seasonYear: settings?.seasonYear ?? null
+});
 
 type TokenStaff = {
   id: string;

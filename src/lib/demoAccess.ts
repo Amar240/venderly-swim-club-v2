@@ -1,11 +1,12 @@
 import { prisma } from "./prisma";
+import { sessionClubSelect } from "./staffTokens";
 import { HttpError } from "../middleware/errorHandler";
 
 export const getActiveDemoProspect = async (clubId: string, prospectId?: string) => {
   const [club, prospect] = await Promise.all([
     prisma.club.findUnique({
       where: { id: clubId },
-      select: { id: true, name: true, slug: true, isActive: true, isInternal: true }
+      select: { ...sessionClubSelect, isActive: true }
     }),
     prisma.prospect.findFirst({
       where: {

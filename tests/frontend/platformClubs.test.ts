@@ -16,7 +16,7 @@ describe("platform admin session", () => {
         role: "ADMIN",
         platformAdmin: true
       },
-      club: { id: "club-1", name: "Test Club", slug: "test-club", isInternal: false }
+      club: { id: "club-1", name: "Test Club", slug: "test-club", isInternal: false, seasonYear: null }
     });
     expect(authStore.getSession().staff?.platformAdmin).toBe(true);
 

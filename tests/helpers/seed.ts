@@ -51,6 +51,23 @@ export const seedClub = async (input: SeedClubInput = {}) =>
     }
   });
 
+/** Gives a club saved prices. Only the season matters to most tests. */
+export const seedPricing = (clubId: string, seasonYear: number) =>
+  prisma.clubSettings.create({
+    data: {
+      clubId,
+      seasonYear,
+      adultPriceCents: 25_000,
+      childPriceCents: 15_000,
+      childMaxAge: 20,
+      maxMembers: 8,
+      babysitterPriceCents: 10_000,
+      babysitterLimit: 1,
+      guestPassAdultCents: 1_000,
+      guestPassChildCents: 500
+    }
+  });
+
 /** Creates a membership plus its household persons; first person defaults to primary. */
 export const seedMembership = async (input: SeedMembershipInput) => {
   const membership = await prisma.membership.create({

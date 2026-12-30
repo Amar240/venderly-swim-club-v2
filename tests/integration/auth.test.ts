@@ -4,7 +4,7 @@ import request from "supertest";
 import { prisma } from "../../src/lib/prisma";
 import { getTestApp } from "../helpers/app";
 import { resetDb } from "../helpers/reset";
-import { seedClub, seedStaff } from "../helpers/seed";
+import { seedClub, seedPricing, seedStaff } from "../helpers/seed";
 
 const postLogin = async (pin: string, ip: string, clubSlug = "test-club") => {
   const app = await getTestApp();
@@ -40,7 +40,7 @@ describe("POST /api/v1/auth/login (integration)", () => {
 
     expect(response.status).toBe(200);
     expect(response.body.data.staff).toMatchObject({ role: "ADMIN", email: "admin@example.com", clubId });
-    expect(response.body.data.club).toEqual({ id: clubId, name: "Test Club", slug: "test-club", isInternal: false });
+    expect(response.body.data.club).toEqual({ id: clubId, name: "Test Club", slug: "test-club", isInternal: false, seasonYear: null });
 
     // The token must actually work against a protected endpoint
     const app = await getTestApp();
@@ -48,6 +48,18 @@ describe("POST /api/v1/auth/login (integration)", () => {
       .get("/api/v1/members")
       .set("Authorization", `Bearer ${response.body.data.token}`);
     expect(protectedResponse.status).toBe(200);
+  });
+
+  it("tells pool staff the season their own club saved", async () => {
+    const otherClub = await prisma.club.create({ data: { name: "Other Club", slug: "other-club" } });
+    await seedPricing(otherClub.id, 2028);
+    await seedPricing(clubId, 2027);
+
+    const response = await postLogin("202658", "10.1.0.14");
+
+    expect(response.body.data.staff.role).toBe("STAFF");
+    expect(response.body.data.club.seasonYear).toBe(2027);
+    expect(response.body.data.club).not.toHaveProperty("settings");
   });
 
   it("accepts a PIN only at the club it belongs to", async () => {
@@ -64,7 +76,8 @@ describe("POST /api/v1/auth/login (integration)", () => {
       id: otherClub.id,
       name: "Other Club",
       slug: "other-club",
-      isInternal: false
+      isInternal: false,
+      seasonYear: null
     });
   });
 

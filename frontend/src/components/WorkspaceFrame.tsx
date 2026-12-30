@@ -14,7 +14,7 @@ interface SidebarContent {
   /** One or two letters in the square beside the title. */
   tile: string;
   title: string;
-  subtitle: string;
+  subtitle?: string;
   navGroups: NavGroup[];
   /** Wraps the user block, which is the button that opens it. */
   UserMenu: ComponentType<{ children: ReactNode }>;
@@ -107,7 +107,7 @@ const Sidebar = ({
           <p className="truncate text-sm font-semibold" title={title}>
             {title}
           </p>
-          <p className="text-xs tabular-nums text-muted-foreground">{subtitle}</p>
+          {subtitle ? <p className="text-xs tabular-nums text-muted-foreground">{subtitle}</p> : null}
         </div>
         {closeButton}
       </div>

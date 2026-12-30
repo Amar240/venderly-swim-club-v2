@@ -37,6 +37,10 @@ export const getRoleLabel = (staff: Role): string => {
   return staff.role === "ADMIN" ? "Club admin" : "Staff";
 };
 
+/** The line under the club's name. Undefined when the club has no pricing yet, so no line is shown. */
+export const getSeasonLabel = (club: Pick<SessionClub, "seasonYear"> | null): string | undefined =>
+  club?.seasonYear ? `${club.seasonYear} season` : undefined;
+
 const countOf = (value: number | undefined, unit: string) => (value === undefined ? undefined : { value, unit });
 
 /** The club dashboard's menu. Only pages that exist today, and never anything from the Venderly workspace. */
