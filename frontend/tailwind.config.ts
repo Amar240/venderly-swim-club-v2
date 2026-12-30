@@ -15,6 +15,9 @@ const config = {
       fontSize: {
         support: ["13px", "20px"]
       },
+      letterSpacing: {
+        title: "-0.01em"
+      },
       spacing: {
         row: "13px"
       },

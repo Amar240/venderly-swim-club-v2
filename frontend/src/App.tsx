@@ -1,6 +1,6 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { LazyMotion, domAnimation } from "framer-motion";
-import { lazy, Suspense, type ReactNode, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, type CSSProperties, type ReactNode, useEffect, useRef, useState } from "react";
 import { BrowserRouter, Navigate, Outlet, Route, Routes } from "react-router-dom";
 import { Toaster } from "sonner";
 import { AppShell } from "./components/AppShell";
@@ -20,10 +20,20 @@ import { DemoDashboard } from "./pages/DemoDashboard";
 import { Landing } from "./pages/Landing";
 import { Login } from "./pages/Login";
 import { Members } from "./pages/Members";
+import { PlatformClubs } from "./pages/PlatformClubs";
 
 const Reports = lazy(() => import("./pages/Reports").then((module) => ({ default: module.Reports })));
 
-const ProtectedRoute = ({ children, adminOnly = false }: { children: ReactNode; adminOnly?: boolean }) => {
+// Sonner's own text colors are too pale to meet WCAG AA, so use the design system's.
+const TOAST_COLORS = {
+  "--success-text": "hsl(var(--success-fg))",
+  "--warning-text": "hsl(var(--warning-fg))",
+  "--error-text": "hsl(var(--danger-fg))"
+} as CSSProperties;
+
+type ProtectedRouteProps = { children: ReactNode; adminOnly?: boolean; platformOnly?: boolean };
+
+const ProtectedRoute = ({ children, adminOnly = false, platformOnly = false }: ProtectedRouteProps) => {
   const { isAuthenticated, restoreDemoSession, staff } = useAuth();
   const capabilityRef = useRef(getDemoCapability());
   const [attemptedRestore, setAttemptedRestore] = useState(false);
@@ -47,6 +57,10 @@ const ProtectedRoute = ({ children, adminOnly = false }: { children: ReactNode; 
   }
 
   if (adminOnly && staff?.role !== "ADMIN") {
+    return <Navigate to="/dashboard" replace />;
+  }
+
+  if (platformOnly && !staff?.platformAdmin) {
     return <Navigate to="/dashboard" replace />;
   }
 
@@ -156,11 +170,19 @@ function App() {
                       </ProtectedRoute>
                     }
                   />
+                  <Route
+                    path="/platform/clubs"
+                    element={
+                      <ProtectedRoute platformOnly>
+                        <PlatformClubs />
+                      </ProtectedRoute>
+                    }
+                  />
                 </Route>
                 <Route path="*" element={<RootRedirect />} />
               </Routes>
             </BrowserRouter>
-            <Toaster richColors position="top-center" />
+            <Toaster richColors position="top-center" style={TOAST_COLORS} />
           </LazyMotion>
         </UiPrefsProvider>
       </AuthProvider>

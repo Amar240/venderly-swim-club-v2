@@ -1,12 +1,11 @@
-import { type FormEvent, type ReactNode, type Ref, useEffect, useRef, useState } from "react";
+import { type FormEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import axios from "axios";
 import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { useAuth } from "../hooks/useAuth";
 import { postRequestLoginCode, postSetupPassword, postVerifyLoginCode, postVerifyPassword } from "../lib/api";
 import { Button } from "./ui/button";
-import { Input } from "./ui/input";
-import { Label } from "./ui/label";
+import { Field } from "./ui/field";
 
 const RESEND_WAIT_SECONDS = 30;
 const MIN_PASSWORD_LENGTH = 15;
@@ -38,37 +37,6 @@ const checkNewPassword = (password: string): string | null => {
   }
   return password.length > MAX_PASSWORD_LENGTH ? `Use at most ${MAX_PASSWORD_LENGTH} characters.` : null;
 };
-
-type FieldProps = Omit<React.ComponentProps<"input">, "ref"> & {
-  id: string;
-  label: string;
-  hint?: string;
-  error: string | null;
-  inputRef: Ref<HTMLInputElement>;
-};
-
-const Field = ({ id, label, hint, error, inputRef, ...inputProps }: FieldProps) => (
-  <div className="space-y-2">
-    <Label htmlFor={id}>{label}</Label>
-    <Input
-      {...inputProps}
-      id={id}
-      ref={inputRef}
-      className="h-11 focus-visible:ring-2 focus-visible:ring-offset-2"
-      aria-invalid={error ? true : undefined}
-      aria-describedby={[hint && `${id}-hint`, error && `${id}-error`].filter(Boolean).join(" ") || undefined}
-    />
-    {hint ? (
-      <p id={`${id}-hint`} className="text-xs text-muted-foreground">
-        {hint}
-      </p>
-    ) : null}
-    {/* Keeps its height when empty, so an error on blur cannot move a button mid-click. */}
-    <p id={`${id}-error`} role="alert" className="min-h-5 text-sm text-destructive">
-      {error}
-    </p>
-  </div>
-);
 
 const StepHeading = ({ title, children }: { title: string; children: ReactNode }) => (
   <div className="space-y-2">

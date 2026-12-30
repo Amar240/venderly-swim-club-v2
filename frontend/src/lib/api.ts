@@ -409,6 +409,64 @@ export const postSetupPassword = async (setupToken: string, newPassword: string)
   return response.data.data;
 };
 
+export interface PlatformClub {
+  id: string;
+  name: string;
+  slug: string;
+  isActive: boolean;
+  createdAt: string;
+  staffCount: number;
+  membershipCount: number;
+}
+
+export interface ClubAdmin {
+  id: string;
+  name: string;
+  email: string;
+}
+
+export interface InviteAdminInput {
+  adminName: string;
+  adminEmail: string;
+}
+
+export interface CreateClubInput extends InviteAdminInput {
+  name: string;
+  slug: string;
+}
+
+export interface AdminInviteResult {
+  admin: ClubAdmin;
+  /** False when the admin was saved but the email could not be sent. */
+  inviteSent: boolean;
+}
+
+export interface CreateClubResult extends AdminInviteResult {
+  club: Omit<PlatformClub, "staffCount" | "membershipCount">;
+}
+
+export const listClubs = async (): Promise<PlatformClub[]> => {
+  const response = await api.get<{ data: { clubs: PlatformClub[] } }>("/platform/clubs");
+  return response.data.data.clubs;
+};
+
+export const createClub = async (input: CreateClubInput): Promise<CreateClubResult> => {
+  const response = await api.post<{ data: CreateClubResult }>("/platform/clubs", input);
+  return response.data.data;
+};
+
+export const inviteClubAdmin = async (clubId: string, input: InviteAdminInput): Promise<AdminInviteResult> => {
+  const response = await api.post<{ data: AdminInviteResult }>(`/platform/clubs/${clubId}/admins`, input);
+  return response.data.data;
+};
+
+export const resendAdminInvite = async (clubId: string, staffId: string): Promise<AdminInviteResult> => {
+  const response = await api.post<{ data: AdminInviteResult }>(
+    `/platform/clubs/${clubId}/admins/${staffId}/resend-invite`
+  );
+  return response.data.data;
+};
+
 export const postManualCheckin = async (personId: string, numGuests = 0): Promise<ManualCheckinResponse> => {
   const response = await api.post<ManualCheckinResponse>("/dashboard/checkin/manual", { personId, numGuests });
   return response.data;

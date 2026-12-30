@@ -38,6 +38,10 @@ const getNavGroups = (staff: StaffSession | null, householdCount?: number): NavG
         ...(isAdmin ? [{ label: "Activity", to: "/admin/activity" }] : []),
         ...(isClubAdmin ? [{ label: "Form submissions", to: "/admin/webhooks" }] : [])
       ]
+    },
+    {
+      label: "Venderly",
+      items: staff?.platformAdmin ? [{ label: "Clubs", to: "/platform/clubs" }] : []
     }
   ];
 

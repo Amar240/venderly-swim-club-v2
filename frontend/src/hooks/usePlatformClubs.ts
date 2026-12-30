@@ -1,0 +1,42 @@
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { toast } from "sonner";
+import { type AdminInviteResult, type ClubAdmin, listClubs, resendAdminInvite } from "../lib/api";
+import { describePlatformError } from "../lib/apiErrors";
+
+export const PLATFORM_CLUBS_KEY = ["platform", "clubs"];
+
+export const usePlatformClubs = () => useQuery({ queryKey: PLATFORM_CLUBS_KEY, queryFn: listClubs });
+
+type ResendInput = { clubId: string; admin: ClubAdmin };
+type InviteOutcome = AdminInviteResult & { clubId: string; done: string };
+
+/** Resending an invite, plus the toast that follows every invite: a quiet success, or a warning with a way to retry. */
+export const useAdminInvites = () => {
+  const resend = useMutation({
+    mutationFn: ({ clubId, admin }: ResendInput) => resendAdminInvite(clubId, admin.id),
+    onSuccess: (result, { clubId }) => announceInvite({ ...result, clubId, done: "" }),
+    onError: (error) => {
+      toast.error(describePlatformError(error));
+    }
+  });
+
+  /** `done` is the sentence about what was saved, such as "Club created." */
+  const announceInvite = ({ admin, inviteSent, clubId, done }: InviteOutcome) => {
+    if (inviteSent) {
+      toast.success(`${done} Invite sent to ${admin.email}.`.trim());
+      return;
+    }
+    toast.warning(`${done} The invite to ${admin.email} was not sent.`.trim(), {
+      duration: Infinity, // It holds the next step, so it stays until it is used or closed.
+      closeButton: true,
+      classNames: {
+        // Sonner draws a 20px circle. The ::after area brings the touch target to 44px.
+        closeButton: "min-h-0 after:absolute after:-inset-3 after:content-['']",
+        actionButton: "!rounded-lg !bg-primary !text-primary-foreground"
+      },
+      action: { label: "Resend invite", onClick: () => resend.mutate({ clubId, admin }) }
+    });
+  };
+
+  return { resend, announceInvite };
+};
