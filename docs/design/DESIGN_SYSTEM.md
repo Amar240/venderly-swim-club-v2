@@ -82,7 +82,8 @@ describe the club dashboard's shell; the Venderly shell uses the same frame with
   shortcut Cmd/Ctrl+K), grouped navigation with counts, signed-in user and role pinned to the bottom.
 - Navigation groups, in order: **Pool** (Today, Check-in, Members, Guest passes),
   **Money** (Payments, Installments, Parties), **Club** (Reports, Staff, Settings).
-  Platform admins also get **Venderly** (Clubs). Hide items the role cannot use.
+  Hide items the role cannot use. Nothing from the Venderly workspace appears in this menu; a
+  Venderly admin reaches it from their user menu.
 - Main column: page header (title on the left, at most two actions on the right), then content.
 - Below 900px the sidebar collapses to a menu button and a slide-over. Everything works at 375px:
   toolbars wrap, tables scroll sideways inside their card, side panels become full-screen sheets.
