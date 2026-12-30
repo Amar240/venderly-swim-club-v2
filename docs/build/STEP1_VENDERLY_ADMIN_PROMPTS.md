@@ -148,15 +148,21 @@ Backend: src/routes/auth.ts and a new src/lib/loginCodes.ts
     10 minutes, and email it with the mailer from Piece 4.
   - Rate limit: 3 requests per email and 10 per IP per 15 minutes (follow
     src/middleware/demoRateLimit.ts).
-- POST /auth/email/verify { email, code, password? }
+- POST /auth/email/verify { email, code }
   - Use the newest unused, unexpired code. Count the attempt BEFORE comparing; after 5 attempts
     the code is dead. Compare with crypto.timingSafeEqual. Any failure returns the same 401.
   - Club admin: on success mark the code used and issue the normal staff token.
   - Platform admin with no accountPasswordHash yet: do not issue a session. Return
     { passwordSetupRequired: true, setupToken } where setupToken is a 10-minute JWT with a
     dedicated purpose claim that jwtAuth rejects as a session.
-  - Platform admin with a password: require the correct password AND the code. A wrong password
-    counts as a failed attempt on the code.
+  - Platform admin with a password: the code alone is not enough. On a correct code, mark it used
+    and return { passwordRequired: true, challengeToken } and no session. challengeToken is a
+    10-minute JWT with its own purpose claim, carrying the LoginCode id; jwtAuth rejects it as a
+    session. The server reveals that a password is needed only AFTER the code proved the caller
+    owns the email, never before.
+- POST /auth/password/verify { challengeToken, password }
+  - Correct password issues the session. Count failures on that LoginCode row; after 5 the
+    challenge is dead and the user starts again. Same generic 401 for every failure.
 - POST /auth/password/setup { setupToken, newPassword }
   - 15 to 128 characters, no composition rules, must not equal the email. bcrypt it, then issue
     the session.
@@ -172,9 +178,9 @@ Backend: src/routes/auth.ts and a new src/lib/loginCodes.ts
 Frontend: the Login page, following docs/design/DESIGN_SYSTEM.md
 - Two tabs: "Admin sign-in" (default) and "Staff PIN" (the existing PIN pad, unchanged).
 - Admin sign-in is two steps on one card: email, then the 6-digit code (one input,
-  inputmode="numeric", autocomplete="one-time-code", paste works). A password field appears in
-  step two only when the server says this account needs one. "Send a new code" is disabled for
-  30 seconds after each send. "Use a different email" goes back.
+  inputmode="numeric", autocomplete="one-time-code", paste works). If the server answers
+  passwordRequired, show a third step asking for the password (autocomplete="current-password").
+  "Send a new code" is disabled for 30 seconds after each send. "Use a different email" goes back.
 - First-time platform admin: a "Create your password" step with the 15-character rule shown as
   a hint before they type, not as an error after.
 - Errors in plain words, never saying whether an email is registered. Visible labels, keyboard
