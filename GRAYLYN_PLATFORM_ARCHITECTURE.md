@@ -22,12 +22,22 @@ self-serve demo funnel) is deferred to Track A.
 - **CLUB_ADMIN** — a club's manager. Scoped to their `club_id`. Settings, staff, full management.
 - **CLUB_STAFF** — lifeguard / front desk. Check-in, POS only.
 
-Auth: keep the existing **PIN login** for poolside; **add email/password** for admins with a
-toggle on the login screen (the `staff` table already has `email` + `passwordHash`).
-Represent the platform admin as a flag, `Staff.isPlatformAdmin` (default false), NOT a new role:
-a Venderly admin stays a normal ADMIN in their home club, so every existing "role must be ADMIN"
-check keeps working. The flag rides in the login token as `platformAdmin: true` and is re-checked
-against the database on every platform request.
+Auth: who signs in how (decided 2026-12-29, modelled on Square, Shopify POS and Toast, where a
+device is tied to a location and staff then need at most a short code):
+
+| Who | Sign-in |
+|---|---|
+| Venderly admin | Email + password (15+ characters) + one-time code by email |
+| Club admin, pool manager | Email + one-time 6-digit code by email. No password. |
+| Gate tablet | Paired once to a club with a short code an admin generates; then "Poolside mode" |
+| Check-in, guest pass sale | No code on a paired tablet |
+| Refund, unpaid entry, over capacity, leaving Poolside mode | Manager PIN, unique within the club |
+| Parents (member site) | Email + one-time code; QR pass at the gate |
+
+A PIN is never enough to reach admin or platform screens. The platform-admin flag is
+`Staff.isPlatformAdmin` (default false), NOT a new role: a Venderly admin stays a normal ADMIN in
+their home club. The claim `platformAdmin: true` is issued only after password + code, and is
+re-checked against the database on every platform request.
 
 ## 2. Data model (new / changed — Prisma, sandbox DB)
 - **Club** — add: `logoUrl`, `primaryColor`, `timezone`, `status`, `stripeConnectAccountId`.

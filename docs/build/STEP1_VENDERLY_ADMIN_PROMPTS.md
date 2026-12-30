@@ -1,6 +1,6 @@
 # Step 1 — Venderly Admin: Claude Code prompts
 
-Run these in order (1, 2, 3, 4, 5a, 5, 6), one per Claude Code session turn. After each one: read the diff, run the
+Run these in order (1, 2, 3, 4, 4b, 5a, 5, 6), one per Claude Code session turn. After each one: read the diff, run the
 commit commands yourself, then move to the next. `CLAUDE.md` holds the standing rules, so the
 prompts stay short.
 
@@ -64,44 +64,132 @@ flag revoked in DB; inactive staff. Mock prisma the way the existing middleware 
 Run typecheck and tests.
 ```
 
-## Prompt 4 — API: list clubs, create club
+## Prompt 4 — API: list clubs, create a club, invite its admin
 
 ```
-Read CLAUDE.md first. Piece 4 of 5: API only, no frontend.
+Read CLAUDE.md and the "Roles & auth" section of GRAYLYN_PLATFORM_ARCHITECTURE.md first.
+Piece 4: platform API only, no frontend.
 
 Create src/handlers/platform.ts and src/routes/platform.ts. Router uses jwtAuth then platformAuth.
 Mount it at /api/v1/platform in src/routes/index.ts for BOTH the "pilot" mode and the default
-(full) mode. Do not mount it in "demo" mode. Check how src/routes/apiV1.ts mounts routers and
-match it.
+(full) mode. Do not mount it in "demo" mode. Match how src/routes/apiV1.ts mounts routers.
 
 GET /clubs
-- Returns every club: id, name, slug, isActive, createdAt, staffCount, membershipCount.
-- Exclude demo clubs (clubs linked to a Prospect) — read the schema to find the correct relation.
+- Every club: id, name, slug, isActive, createdAt, staffCount, membershipCount.
+- Exclude demo clubs (clubs linked to a Prospect): read the schema for the correct relation.
 - Order by createdAt desc.
 
 POST /clubs
-- Body (zod): name (2–100 chars), slug (lowercase letters, digits, hyphens, 3–50 chars),
-  adminName (2–100), adminEmail (valid email, lowercased), ghlLocationId (optional string),
-  maxCapacity (optional int 1–5000).
-- 409 CLUB_SLUG_TAKEN / STAFF_EMAIL_TAKEN / GHL_LOCATION_TAKEN on unique conflicts
-  (handle Prisma P2002, do not pre-check-then-insert only).
-- Generate a 4-digit PIN with crypto.randomInt. It must not match the PIN of ANY active staff in
-  any club, because login scans all clubs by PIN: bcrypt.compare against every active staff hash,
-  retry up to 20 times, then 503 PIN_SPACE_EXHAUSTED. Reuse helpers in src/lib/staffPins.ts if
-  they already do this.
-- In ONE transaction: create the Club, create its first Staff (role ADMIN, isPlatformAdmin false),
+- Body (zod): name (2-100 chars), slug (lowercase letters, digits, hyphens, 3-50 chars),
+  adminName (2-100), adminEmail (valid email, lowercased and trimmed), ghlLocationId (optional),
+  maxCapacity (optional int 1-5000).
+- 409 CLUB_SLUG_TAKEN / STAFF_EMAIL_TAKEN / GHL_LOCATION_TAKEN on unique conflicts. Handle Prisma
+  P2002; do not rely on check-then-insert.
+- In ONE transaction: create the Club; create its first Staff (role ADMIN, isPlatformAdmin false);
   write a PlatformAuditLog row (action "club.create", targetType "club", targetId, metadata with
-  slug and admin email only — never the PIN).
-- Response 201: the club, the admin (id, name, email) and the plain PIN exactly once. Never log it.
+  slug and admin email only).
+- Club admins sign in with an emailed code (Piece 4b), so this admin gets NO PIN. The existing
+  password_hash column is the legacy PIN hash and is NOT NULL: store a bcrypt hash of 32 random
+  bytes in it, so no PIN can ever match, and say so in a one-line comment. Never return or log it.
+- After the transaction commits, send the invite email. If sending fails the club still exists:
+  respond 201 with inviteSent: false so the UI can offer "Resend invite". Never roll back a club
+  because an email failed.
+- Response 201: the club, the admin (id, name, email) and inviteSent. No secrets of any kind.
 
-Tests:
-- Unit tests for the body schema and PIN-collision retry.
-- Integration tests in tests/integration/platform.test.ts following adminStaff.test.ts:
-  non-platform admin gets 403 on both routes; list excludes demo clubs; create makes club +
-  admin + audit row; duplicate slug returns 409 and creates nothing; the new admin can log in
-  with the returned PIN and gets a token for the new clubId without the platformAdmin claim.
-Run typecheck, `npm test`, and `npm run test:integration` if a test database is configured
-(read TESTING.md); tell me clearly if integration tests could not run.
+POST /clubs/:id/admins
+- Invite another admin to an existing club (body: adminName, adminEmail). Same rules as above.
+  Audit action "club.admin_invite". A club should always be able to have two or more admins.
+
+POST /clubs/:id/admins/:staffId/resend-invite
+- Re-send the invite. At most 3 per hour per staff member (429 after that). Audit it.
+
+Mailer
+- New src/lib/mailer.ts exporting sendMail({ to, subject, text, html }). Read src/lib/emailDigest.ts
+  and reuse its SES client, configuration and from-address; do not add a new email dependency.
+- It must be replaceable in tests. No test may send a real email.
+- Invite email: short and plain. Who invited them, the club name, what Splash Manager is in one
+  line, and a link to the app's login page built from a base-URL env var. No personal data and no
+  token in the URL. Tell me which env vars the mailer needs and whether they already exist.
+
+Tests
+- Unit: body schemas; mailer is called with the right recipient; email failure still returns 201
+  with inviteSent false.
+- Integration (tests/integration/platform.test.ts, following adminStaff.test.ts): non-platform
+  admin gets 403 on every route; list excludes demo clubs; create makes club + admin + audit row;
+  duplicate slug returns 409 and creates nothing; the new admin cannot log in with any PIN;
+  resend is rate limited.
+Run typecheck, `npm test` and `npm run test:integration` (read TESTING.md). Tell me clearly if
+integration tests could not run.
+```
+
+## Prompt 4b — Admin sign-in by emailed code
+
+```
+Read CLAUDE.md and the "Roles & auth" section of GRAYLYN_PLATFORM_ARCHITECTURE.md first.
+Piece 4b: sign-in for admins. Backend plus the login screen. Poolside staff PIN login stays
+exactly as it is today; device pairing and Poolside mode are a later step, do not build them.
+
+Why: club admins are volunteers who sign in a few times a week, so they get a one-time code by
+email, no password. Venderly admins can reach every club, so they need a password AND a code.
+
+Database: ONE additive migration, add_login_codes_and_account_password
+- model LoginCode -> "login_codes": id (uuid), staffId (relation to Staff, onDelete Cascade),
+  codeHash, expiresAt, consumedAt (optional), attempts (Int, default 0), createdAt.
+  Index on staffId and on expiresAt.
+- Staff: accountPasswordHash String? @map("account_password_hash"). This is a real password, used
+  only by platform admins. Do not touch or reuse password_hash (legacy PIN).
+
+Backend: src/routes/auth.ts and a new src/lib/loginCodes.ts
+- POST /auth/email/request { email }
+  - Always respond 200 with the same body, whether or not the email exists (no account enumeration).
+  - Only for active staff in an active club who are ADMIN or a platform admin, and never for a
+    demo account: invalidate their earlier unused codes, create a 6-digit code with
+    crypto.randomInt, store only HMAC-SHA256(code) keyed with env LOGIN_CODE_SECRET, expiry
+    10 minutes, and email it with the mailer from Piece 4.
+  - Rate limit: 3 requests per email and 10 per IP per 15 minutes (follow
+    src/middleware/demoRateLimit.ts).
+- POST /auth/email/verify { email, code, password? }
+  - Use the newest unused, unexpired code. Count the attempt BEFORE comparing; after 5 attempts
+    the code is dead. Compare with crypto.timingSafeEqual. Any failure returns the same 401.
+  - Club admin: on success mark the code used and issue the normal staff token.
+  - Platform admin with no accountPasswordHash yet: do not issue a session. Return
+    { passwordSetupRequired: true, setupToken } where setupToken is a 10-minute JWT with a
+    dedicated purpose claim that jwtAuth rejects as a session.
+  - Platform admin with a password: require the correct password AND the code. A wrong password
+    counts as a failed attempt on the code.
+- POST /auth/password/setup { setupToken, newPassword }
+  - 15 to 128 characters, no composition rules, must not equal the email. bcrypt it, then issue
+    the session.
+- Tokens gain an `amr` claim: "pin", "email_code" or "password+email_code". jwtAuth treats a
+  missing amr as "pin" so existing tokens keep working.
+- The platformAdmin claim is now issued ONLY on the password+code path. Change PIN login so it
+  never includes the claim, and update the Piece 2 tests to match. platformAuth must also require
+  amr === "password+email_code".
+- Local testing aid: only when NODE_ENV is not "production" AND AUTH_DEV_ECHO_CODES is "true",
+  print the code to the console once. In every other case a code is never logged.
+- Add expired and used login codes to the existing nightly cleanup job.
+
+Frontend: the Login page, following docs/design/DESIGN_SYSTEM.md
+- Two tabs: "Admin sign-in" (default) and "Staff PIN" (the existing PIN pad, unchanged).
+- Admin sign-in is two steps on one card: email, then the 6-digit code (one input,
+  inputmode="numeric", autocomplete="one-time-code", paste works). A password field appears in
+  step two only when the server says this account needs one. "Send a new code" is disabled for
+  30 seconds after each send. "Use a different email" goes back.
+- First-time platform admin: a "Create your password" step with the 15-character rule shown as
+  a hint before they type, not as an error after.
+- Errors in plain words, never saying whether an email is registered. Visible labels, keyboard
+  only works, works at 375px.
+
+Tests
+- Unit: code generation and hashing; expiry; attempt counting; rate limits; password rules.
+- Integration: unknown email and known email give identical responses; correct code signs a club
+  admin in; wrong code five times kills it; an old code stops working after a new one is requested;
+  a used code cannot be reused; demo accounts get nothing; platform admin needs both factors; the
+  setup token cannot be used as a session; PIN login never yields platformAdmin; a platform route
+  refuses a PIN session even for a flagged account.
+Run typecheck, unit and integration tests, and the frontend build and lint.
+List every new env var (LOGIN_CODE_SECRET, AUTH_DEV_ECHO_CODES, the app base URL) and where it
+must be set for the sandbox service.
 ```
 
 ## Prompt 5a — Design system foundation: tokens, fonts, app shell
@@ -158,9 +246,11 @@ the pattern for this page: it is the same "list plus actions" layout. Frontend o
    - "Create club" dialog: visible labels on every field, validate on blur, slug suggested from
      the name but editable, hint text under slug and admin email, server 409 errors shown on the
      matching field, primary button "Create club" disabled only while the request is running.
-   - On success show the new admin's PIN once, in a dialog with a Copy button and the line
-     "This PIN will not be shown again", then refresh the list and show a success toast. Never keep
-     the PIN in state after the dialog closes, in localStorage, or in the URL.
+   - On success close the dialog, refresh the list and show a toast: "Club created. Invite sent
+     to <email>." If the API returns inviteSent false, show instead a warning toast with a
+     "Resend invite" action. There is no PIN anywhere in this flow.
+   - Clicking a club row opens a detail panel beside the list (sheet on small screens): its admins
+     with a "Resend invite" action each, and an "Invite another admin" form.
    - Fully keyboard usable; works at 375px width (table scrolls inside its card, dialog becomes a sheet).
 Run `cd frontend && npx tsc -b && npm run lint && npm run build`, then check the page against
 DESIGN_SYSTEM.md section 6 and 7 and list anything that does not comply.
@@ -194,3 +284,18 @@ SELECT email, role, is_platform_admin FROM staff WHERE is_platform_admin = true;
 ```
 
 Then log out and back in, because the flag only enters the token at login.
+
+---
+
+## Planned for the Check-in step (not part of Step 1)
+
+Agreed design, to be turned into prompts when we build the poolside screens:
+- **Device pairing.** A club admin generates a short pairing code in the dashboard and types it on
+  the gate tablet once. The tablet is then tied to that club, and can be switched off remotely.
+- **Poolside mode.** A paired tablet can check members in and sell guest passes with no code per
+  person. Allergies and emergency contacts are one tap away.
+- **Manager PIN** for exceptions only: refunds, letting in an unpaid member, going over capacity,
+  leaving Poolside mode. PINs are unique within a club.
+- **Staff PIN login on unpaired devices is removed** once Poolside mode ships.
+- "Remember this device for 30 days" for admins, automatic end-of-season expiry of staff access
+  and paired devices, and check-in that tolerates a few minutes offline.
