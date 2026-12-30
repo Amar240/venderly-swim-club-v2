@@ -26,9 +26,9 @@ Do not start until Step 2 is committed and its tests are green.
 
 4. Amar pushes the branch: `git push origin v3`. This is the first push of the local commits (16 from Step 1, plus Step 2 and the docs).
 5. Start a deployment of `swim-club-v3-sandbox` from the console (auto-deploy is off).
-6. In the deployment log, confirm three migrations ran:
+6. In the deployment log, confirm four migrations ran:
    `add_platform_admin_and_audit_log`, `add_login_codes_and_account_password`,
-   `add_sign_in_limits`. All three only add columns and tables.
+   `add_sign_in_limits`, `add_club_webhook_secret`. All four only add columns and tables.
 
 ## After the deploy
 
