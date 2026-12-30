@@ -1,14 +1,17 @@
 import { Loader2, X } from "lucide-react";
 import { type KeyboardEvent, type ReactNode, useEffect, useRef } from "react";
 import { useMediaQuery } from "../hooks/useMediaQuery";
-import { useAdminInvites } from "../hooks/usePlatformClubs";
-import type { AdminInviteResult, ClubAdmin, PlatformClub } from "../lib/api";
+import { useAdminInvites, useClubAdmins } from "../hooks/usePlatformClubs";
+import type { AdminInviteResult, ClubAdminListItem, PlatformClub } from "../lib/api";
+import { describePlatformError } from "../lib/apiErrors";
 import { formatDay } from "../lib/formatDay";
 import { ClubStatusBadge } from "./ClubStatusBadge";
 import { InviteAdminForm } from "./InviteAdminForm";
+import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
 import { Card } from "./ui/card";
 import { Sheet, SheetContent, SheetTitle } from "./ui/sheet";
+import { Skeleton } from "./ui/skeleton";
 
 // Tailwind's `xl`: the narrowest width where the sidebar, the table and this panel all fit.
 const BESIDE_LIST_QUERY = "(min-width: 1280px)";
@@ -16,8 +19,6 @@ const HEADING_STYLE = "break-words font-display text-lg font-semibold";
 
 interface ClubDetailPanelProps {
   club: PlatformClub;
-  /** Only admins added while the page has been open: the API cannot list the others yet. */
-  knownAdmins: ClubAdmin[];
   onClose: () => void;
   onInvited: (result: AdminInviteResult) => void;
   returnFocus: () => void;
@@ -79,7 +80,6 @@ export const ClubDetailPanel = (props: ClubDetailPanelProps) => {
 
 const ClubDetails = ({
   club,
-  knownAdmins,
   onClose,
   onInvited,
   heading
@@ -113,16 +113,7 @@ const ClubDetails = ({
       <h3 id="club-admins-title" className="text-support font-medium text-muted-foreground">
         Admins
       </h3>
-      {knownAdmins.length > 0 ? (
-        <ul className="mt-1">
-          {knownAdmins.map((admin) => (
-            <AdminRow key={admin.id} clubId={club.id} admin={admin} />
-          ))}
-        </ul>
-      ) : null}
-      <p className="mt-2 text-xs text-muted-foreground">
-        Only admins you invite while this page is open are listed. Earlier admins are not shown yet.
-      </p>
+      <AdminList clubId={club.id} />
     </section>
 
     <section className="mt-5 border-t border-hairline pt-4">
@@ -141,7 +132,48 @@ const Fact = ({ label, value }: { label: string; value: string }) => (
   </div>
 );
 
-const AdminRow = ({ clubId, admin }: { clubId: string; admin: ClubAdmin }) => {
+const AdminList = ({ clubId }: { clubId: string }) => {
+  const adminsQuery = useClubAdmins(clubId);
+  const admins = adminsQuery.data;
+
+  if (!admins && adminsQuery.isError) {
+    return (
+      <div role="alert" className="mt-2 space-y-3 text-sm">
+        <p>We couldn't load the admins. {describePlatformError(adminsQuery.error)}</p>
+        <Button variant="outline" disabled={adminsQuery.isFetching} onClick={() => void adminsQuery.refetch()}>
+          {adminsQuery.isFetching ? "Retrying…" : "Retry"}
+        </Button>
+      </div>
+    );
+  }
+
+  if (!admins) {
+    return (
+      <div role="status" className="mt-1 flex items-center justify-between py-2">
+        <span className="sr-only">Loading admins</span>
+        <div className="space-y-2">
+          <Skeleton className="h-4 w-28" />
+          <Skeleton className="h-3 w-40" />
+        </div>
+        <Skeleton className="h-11 w-28" />
+      </div>
+    );
+  }
+
+  if (admins.length === 0) {
+    return <p className="mt-2 text-sm">No admins yet. Invite the first one below.</p>;
+  }
+
+  return (
+    <ul className="mt-1">
+      {admins.map((admin) => (
+        <AdminRow key={admin.id} clubId={clubId} admin={admin} />
+      ))}
+    </ul>
+  );
+};
+
+const AdminRow = ({ clubId, admin }: { clubId: string; admin: ClubAdminListItem }) => {
   const { resend } = useAdminInvites();
 
   return (
@@ -150,17 +182,21 @@ const AdminRow = ({ clubId, admin }: { clubId: string; admin: ClubAdmin }) => {
         <p className="break-words text-sm">{admin.name}</p>
         <p className="break-words text-support text-muted-foreground">{admin.email}</p>
       </div>
-      <Button
-        variant="outline"
-        size="sm"
-        className="shrink-0"
-        aria-label={`Resend invite to ${admin.name}`}
-        disabled={resend.isPending}
-        onClick={() => resend.mutate({ clubId, admin })}
-      >
-        {resend.isPending ? <Loader2 className="animate-spin" aria-hidden="true" /> : null}
-        Resend invite
-      </Button>
+      {admin.isActive ? (
+        <Button
+          variant="outline"
+          size="sm"
+          className="shrink-0"
+          aria-label={`Resend invite to ${admin.name}`}
+          disabled={resend.isPending}
+          onClick={() => resend.mutate({ clubId, admin })}
+        >
+          {resend.isPending ? <Loader2 className="animate-spin" aria-hidden="true" /> : null}
+          Resend invite
+        </Button>
+      ) : (
+        <Badge variant="neutral">Inactive</Badge>
+      )}
     </li>
   );
 };

@@ -8,7 +8,7 @@ import { Card } from "../components/ui/card";
 import { Skeleton } from "../components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../components/ui/table";
 import { PLATFORM_CLUBS_KEY, useAdminInvites, usePlatformClubs } from "../hooks/usePlatformClubs";
-import type { ClubAdmin, CreateClubResult, PlatformClub } from "../lib/api";
+import type { CreateClubResult, PlatformClub } from "../lib/api";
 import { describePlatformError } from "../lib/apiErrors";
 import { formatDay } from "../lib/formatDay";
 
@@ -23,19 +23,15 @@ export const PlatformClubs = () => {
   const createButtonRef = useRef<HTMLButtonElement>(null);
   const [isCreating, setIsCreating] = useState(false);
   const [openClubId, setOpenClubId] = useState<string | null>(null);
-  const [adminsByClub, setAdminsByClub] = useState<Record<string, ClubAdmin[]>>({});
 
   const clubs = clubsQuery.data;
   const openClub = clubs?.find((club) => club.id === openClubId);
 
-  const rememberAdmin = (clubId: string, admin: ClubAdmin) => {
-    setAdminsByClub((current) => ({ ...current, [clubId]: [...(current[clubId] ?? []), admin] }));
-    void queryClient.invalidateQueries({ queryKey: PLATFORM_CLUBS_KEY });
-  };
+  const refreshClubs = () => void queryClient.invalidateQueries({ queryKey: PLATFORM_CLUBS_KEY });
 
   const handleCreated = ({ club, ...invite }: CreateClubResult) => {
     setIsCreating(false);
-    rememberAdmin(club.id, invite.admin);
+    refreshClubs();
     announceInvite({ ...invite, clubId: club.id, done: "Club created." });
   };
 
@@ -111,10 +107,9 @@ export const PlatformClubs = () => {
         {openClub ? (
           <ClubDetailPanel
             club={openClub}
-            knownAdmins={adminsByClub[openClub.id] ?? []}
             onClose={() => setOpenClubId(null)}
             onInvited={(result) => {
-              rememberAdmin(openClub.id, result.admin);
+              refreshClubs();
               announceInvite({ ...result, clubId: openClub.id, done: "Admin added." });
             }}
             returnFocus={() => document.getElementById(clubButtonId(openClub.id))?.focus()}
@@ -140,7 +135,7 @@ const ClubsTable = ({ children, isLoading = false }: { children: ReactNode; isLo
         Loading clubs
       </p>
     ) : null}
-    <Table aria-label="Clubs" aria-busy={isLoading} className="min-w-[560px]">
+    <Table aria-label="Clubs" aria-busy={isLoading} className="min-w-[540px]">
       <TableHeader>
         <TableRow className="hover:bg-transparent">
           <TableHead>Club</TableHead>

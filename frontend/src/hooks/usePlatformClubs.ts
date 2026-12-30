@@ -1,11 +1,15 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { type AdminInviteResult, type ClubAdmin, listClubs, resendAdminInvite } from "../lib/api";
+import { type AdminInviteResult, type ClubAdmin, listClubAdmins, listClubs, resendAdminInvite } from "../lib/api";
 import { describePlatformError } from "../lib/apiErrors";
 
 export const PLATFORM_CLUBS_KEY = ["platform", "clubs"];
 
 export const usePlatformClubs = () => useQuery({ queryKey: PLATFORM_CLUBS_KEY, queryFn: listClubs });
+
+// Starts with the clubs key, so refreshing the clubs refreshes an open admin list too.
+export const useClubAdmins = (clubId: string) =>
+  useQuery({ queryKey: [...PLATFORM_CLUBS_KEY, clubId, "admins"], queryFn: () => listClubAdmins(clubId) });
 
 type ResendInput = { clubId: string; admin: ClubAdmin };
 type InviteOutcome = AdminInviteResult & { clubId: string; done: string };

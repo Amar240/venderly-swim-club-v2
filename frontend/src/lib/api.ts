@@ -425,6 +425,11 @@ export interface ClubAdmin {
   email: string;
 }
 
+export interface ClubAdminListItem extends ClubAdmin {
+  isActive: boolean;
+  createdAt: string;
+}
+
 export interface InviteAdminInput {
   adminName: string;
   adminEmail: string;
@@ -453,6 +458,11 @@ export const listClubs = async (): Promise<PlatformClub[]> => {
 export const createClub = async (input: CreateClubInput): Promise<CreateClubResult> => {
   const response = await api.post<{ data: CreateClubResult }>("/platform/clubs", input);
   return response.data.data;
+};
+
+export const listClubAdmins = async (clubId: string): Promise<ClubAdminListItem[]> => {
+  const response = await api.get<{ data: { admins: ClubAdminListItem[] } }>(`/platform/clubs/${clubId}/admins`);
+  return response.data.data.admins;
 };
 
 export const inviteClubAdmin = async (clubId: string, input: InviteAdminInput): Promise<AdminInviteResult> => {

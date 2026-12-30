@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { createClub, inviteClubAdmin, listClubs, resendAdminInvite } from "../handlers/platform";
+import { createClub, inviteClubAdmin, listClubAdmins, listClubs, resendAdminInvite } from "../handlers/platform";
 import { jwtAuth } from "../middleware/jwtAuth";
 import { platformAuth } from "../middleware/platformAuth";
 
@@ -10,5 +10,6 @@ platformRouter.use(platformAuth);
 
 platformRouter.get("/clubs", listClubs);
 platformRouter.post("/clubs", createClub);
+platformRouter.get("/clubs/:id/admins", listClubAdmins);
 platformRouter.post("/clubs/:id/admins", inviteClubAdmin);
 platformRouter.post("/clubs/:id/admins/:staffId/resend-invite", resendAdminInvite);

@@ -65,6 +65,7 @@ describe("Platform clubs API (integration)", () => {
   it.each([
     ["get", "/clubs"],
     ["post", "/clubs"],
+    ["get", "/clubs/any/admins"],
     ["post", "/clubs/any/admins"],
     ["post", "/clubs/any/admins/any/resend-invite"]
   ] as const)("rejects a club admin on %s %s", async (method, path) => {
@@ -179,6 +180,33 @@ describe("Platform clubs API (integration)", () => {
         .send({ pin });
       expect(login.status).toBe(401);
     }
+  });
+
+  it("lists only that club's admins, oldest first, with no secret fields", async () => {
+    const created = await call("post", "/clubs", newClub);
+    const { club, admin } = created.body.data;
+    await seedStaff({ clubId: club.id, email: "guard@example.com", pin: "3131", role: "STAFF" });
+    const former = await seedStaff({ clubId: club.id, name: "Former Admin", email: "former@example.com", pin: "4141", role: "ADMIN" });
+    await prisma.staff.update({
+      where: { id: former.id },
+      data: { isActive: false, createdAt: new Date(Date.now() + 60_000) }
+    });
+
+    const response = await call("get", `/clubs/${club.id}/admins`);
+
+    expect(response.status).toBe(200);
+    // toEqual fails on any extra field, so a leaked hash or flag would break this test.
+    expect(response.body.data.admins).toEqual([
+      { id: admin.id, name: "Pat Lee", email: "pat@example.com", isActive: true, createdAt: expect.any(String) },
+      { id: former.id, name: "Former Admin", email: "former@example.com", isActive: false, createdAt: expect.any(String) }
+    ]);
+  });
+
+  it("answers 404 when listing the admins of an unknown club", async () => {
+    const response = await call("get", "/clubs/unknown/admins");
+
+    expect(response.status).toBe(404);
+    expect(response.body.error.code).toBe("CLUB_NOT_FOUND");
   });
 
   it("invites a second admin to an existing club and audits it", async () => {

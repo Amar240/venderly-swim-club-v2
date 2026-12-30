@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const { prismaMock, sendMailMock } = vi.hoisted(() => ({
   prismaMock: {
     $transaction: vi.fn(),
-    club: { create: vi.fn() },
+    club: { create: vi.fn(), findUnique: vi.fn() },
     staff: { create: vi.fn(), findUniqueOrThrow: vi.fn() },
     platformAuditLog: { create: vi.fn() }
   },
@@ -18,7 +18,7 @@ vi.mock("../../src/lib/mailer", async (importOriginal) => ({
   sendMail: sendMailMock
 }));
 
-import { createClub, createClubSchema, inviteAdminSchema } from "../../src/handlers/platform";
+import { createClub, createClubSchema, inviteAdminSchema, listClubAdmins } from "../../src/handlers/platform";
 
 const validBody = {
   name: "Graylyn Crest",
@@ -66,6 +66,38 @@ describe("inviteAdminSchema", () => {
     expect(inviteAdminSchema.safeParse({ adminName: "Pat Lee", adminEmail: "pat@example.com" }).success).toBe(true);
     expect(inviteAdminSchema.safeParse({ adminName: "Pat Lee" }).success).toBe(false);
     expect(inviteAdminSchema.safeParse({ adminEmail: "pat@example.com" }).success).toBe(false);
+  });
+});
+
+describe("listClubAdmins", () => {
+  const runListClubAdmins = async () => {
+    const res = { json: vi.fn() };
+    const next = vi.fn();
+    await listClubAdmins({ params: { id: "club_1" } } as unknown as Request, res as never, next);
+    return { res, next };
+  };
+
+  it("asks for ADMIN staff of the one club in the URL", async () => {
+    prismaMock.club.findUnique.mockResolvedValue({ staff: [] });
+
+    const { res } = await runListClubAdmins();
+
+    expect(prismaMock.club.findUnique).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: "club_1" },
+        select: { staff: expect.objectContaining({ where: { role: "ADMIN" } }) }
+      })
+    );
+    expect(res.json).toHaveBeenCalledWith({ status: "ok", data: { admins: [] } });
+  });
+
+  it("passes on a 404 for an unknown club", async () => {
+    prismaMock.club.findUnique.mockResolvedValue(null);
+
+    const { res, next } = await runListClubAdmins();
+
+    expect(next).toHaveBeenCalledWith(expect.objectContaining({ statusCode: 404, code: "CLUB_NOT_FOUND" }));
+    expect(res.json).not.toHaveBeenCalled();
   });
 });
 

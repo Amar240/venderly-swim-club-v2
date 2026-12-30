@@ -122,6 +122,27 @@ export const listClubs: RequestHandler = async (_req, res, next) => {
   }
 };
 
+export const listClubAdmins: RequestHandler = async (req, res, next) => {
+  try {
+    const { id } = clubParamsSchema.parse(req.params);
+    const club = await prisma.club.findUnique({
+      where: { id },
+      select: {
+        staff: {
+          where: { role: "ADMIN" },
+          orderBy: { createdAt: "asc" },
+          select: { ...adminSelect, isActive: true, createdAt: true }
+        }
+      }
+    });
+    if (!club) throw new HttpError(404, "CLUB_NOT_FOUND", "Club was not found");
+
+    res.json({ status: "ok", data: { admins: club.staff } });
+  } catch (error) {
+    next(error);
+  }
+};
+
 export const createClub: RequestHandler = async (req, res, next) => {
   try {
     const actorStaffId = (res as StaffResponse).locals.staff.id;
