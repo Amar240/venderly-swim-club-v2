@@ -19,9 +19,9 @@ each step stands. Detailed prompts live in the `STEP*` files beside this one.
 | # | Step | Status | Depends on |
 |---|------|--------|------------|
 | 1 | Venderly admin workspace | Done, committed locally, not pushed | — |
-| 2 | Security fixes | Code written, waiting for review and commit | 1 |
+| 2 | Security fixes | Done, committed locally, not pushed | 1 |
 | 3 | Sandbox deploy | Not started | 2 |
-| 4 | Connect Graylyn: registration intake and pricing | Prompts written | 3 |
+| 4 | Connect Graylyn: registration intake and pricing | 4.1 and 4.2 built; 4.3 and 4.4 wait for the sandbox | 3 |
 | 5 | Restyle the club dashboard in A2 | Not started | 3 |
 | 6 | Installments | Blocked on test A | 4 |
 | 7 | Gate: paired tablet, Poolside mode, QR pass, guest passes | Not started | 4 |
@@ -39,9 +39,9 @@ Create clubs, invite club admins, sign in by emailed code, platform-admin passwo
 design system, and a Venderly workspace kept separate from the club dashboard.
 Prompts: `STEP1_VENDERLY_ADMIN_PROMPTS.md`.
 
-## Step 2 — Security fixes (code written)
+## Step 2 — Security fixes (done)
 
-The Prompt 6 review said "do not deploy yet". The fixes, all in the working tree on 2026-12-30:
+The Prompt 6 review said "do not deploy yet". The fixes, committed on 2026-12-30:
 
 1. PIN sign-in is scoped to one club: `POST /auth/login` needs `clubSlug`; staff sign in at
    `/login/:clubSlug`; a PIN only has to be unique inside its club.
@@ -55,8 +55,8 @@ The Prompt 6 review said "do not deploy yet". The fixes, all in the working tree
    `clubId`).
 8. PINs are exactly 6 digits; repeated or in-order PINs are refused; seed PINs are 6 digits.
 
-Before commit: full test run green, then a read of the diff. Any 4-digit PIN in an existing
-database stops working, so staff in the sandbox need new PINs after deploy.
+Any 4-digit PIN in an existing database stops working, so staff in the sandbox need new PINs
+after deploy.
 
 ## Step 3 — Sandbox deploy
 
@@ -140,4 +140,11 @@ For Ryan:
 For Dhanush: where the backend and registration page of `my-graylyn-preview` live, and whether
 Venderly may reuse the code.
 
-For Graylyn's board: are emailed sign-in codes acceptable for admins?
+For Graylyn's board:
+1. Are emailed sign-in codes acceptable for admins?
+2. Does a babysitter count as one of the 8 people on a membership? The pricing rule treats a
+   babysitter as an extra, outside the 8.
+
+Known limit of the sandbox: it runs in pilot mode, where a real club admin cannot manage staff
+or see the webhook events page, and the gate webhooks are off. That is fine for Step 4. Before
+Graylyn's admins use it for real, their club needs a service running in full mode (Step 11).
