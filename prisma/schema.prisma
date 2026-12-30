@@ -57,11 +57,13 @@ model Staff {
   name           String
   role           StaffRole      @default(STAFF)
   isActive       Boolean        @default(true) @map("is_active")
+  isPlatformAdmin Boolean       @default(false) @map("is_platform_admin")
   createdAt      DateTime       @default(now()) @map("created_at")
   updatedAt      DateTime       @updatedAt @map("updated_at")
   club           Club           @relation(fields: [clubId], references: [id], onDelete: Cascade)
   checkinEvents  CheckinEvent[]
   memberEditLogs MemberEditLog[]
+  platformAuditLogs PlatformAuditLog[]
 
   @@index([clubId])
   @@map("staff")
@@ -227,6 +229,21 @@ model MemberEditLog {
 
   @@index([clubId, createdAt])
   @@map("member_edit_logs")
+}
+
+model PlatformAuditLog {
+  id           String   @id @default(uuid())
+  actorStaffId String   @map("actor_staff_id")
+  action       String
+  targetType   String   @map("target_type")
+  targetId     String   @map("target_id")
+  metadata     Json?
+  createdAt    DateTime @default(now()) @map("created_at")
+  actorStaff   Staff    @relation(fields: [actorStaffId], references: [id], onDelete: Restrict)
+
+  @@index([actorStaffId])
+  @@index([createdAt])
+  @@map("platform_audit_logs")
 }
 
 model Prospect {
