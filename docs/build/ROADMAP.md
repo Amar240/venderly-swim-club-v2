@@ -108,9 +108,19 @@ useful screens; reuse depends on Dhanush's answers about the missing backend and
 
 ## Step 11 — Go-live for Graylyn
 
-Decide where Graylyn's production service and database run, move email out of test mode, switch
-Graylyn's forms from test to live, load existing households if the club wants that, train the
-admins, and keep the sandbox for testing.
+Decide where Graylyn's production service and database run, switch Graylyn's forms from test to
+live, load existing households if the club wants that, train the admins, and keep the sandbox for
+testing.
+
+Move to the Splash Manager domain, all at once, when everything else is ready (decided
+2026-12-30):
+1. Verify the domain in SES (DNS records at the registrar) so email can come from `support@`.
+2. Request SES production access. Approval takes about a day, so ask a few days ahead.
+3. Set `SES_FROM_ADDRESS` to the support address and update the `SandboxSendSignInEmail`
+   permission, which names the test sender `amarnath@udel.edu`.
+4. Point an `app.` address on the domain at the service and set `DASHBOARD_URL` and
+   `CORS_ORIGIN` to it.
+Until then the sandbox sends only to SES-verified addresses, from `amarnath@udel.edu`.
 
 ## Graylyn's requirements, mapped to steps
 
@@ -145,6 +155,7 @@ For Graylyn's board:
 2. Does a babysitter count as one of the 8 people on a membership? The pricing rule treats a
    babysitter as an extra, outside the 8.
 
-Known limit of the sandbox: it runs in pilot mode, where a real club admin cannot manage staff
-or see the webhook events page, and the gate webhooks are off. That is fine for Step 4. Before
-Graylyn's admins use it for real, their club needs a service running in full mode (Step 11).
+Known limit of the sandbox: it runs in pilot mode, where the gate webhooks (check-in, sign-out,
+guest pass) and webhook replay are off. Staff management and Form submissions work for real club
+admins since 2026-12-30. Before Graylyn's gate goes live, their club needs a service running in
+full mode (Step 11).
