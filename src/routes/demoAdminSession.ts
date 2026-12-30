@@ -127,7 +127,7 @@ demoAdminSessionRouter.post("/:clubId/admin-session", sessionRateLimit, async (r
         role: "ADMIN",
         demoAdmin: true
       },
-      club: { id: club.id, name: club.name, slug: club.slug }
+      club: { id: club.id, name: club.name, slug: club.slug, isInternal: club.isInternal }
     });
   } catch (error) {
     next(error);

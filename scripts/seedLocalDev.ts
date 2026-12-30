@@ -88,7 +88,7 @@ const main = async (): Promise<void> => {
     select: { id: true, name: true, slug: true, maxCapacity: true }
   });
 
-  const venderlyClub = { name: "Venderly", slug: "venderly", isActive: true };
+  const venderlyClub = { name: "Venderly", slug: "venderly", isActive: true, isInternal: true };
   const homeClub = await prisma.club.upsert({
     where: { id: VENDERLY_CLUB_ID },
     update: venderlyClub,

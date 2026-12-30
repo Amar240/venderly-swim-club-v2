@@ -3,7 +3,10 @@ import { HttpError } from "../middleware/errorHandler";
 
 export const getActiveDemoProspect = async (clubId: string, prospectId?: string) => {
   const [club, prospect] = await Promise.all([
-    prisma.club.findUnique({ where: { id: clubId }, select: { id: true, name: true, slug: true, isActive: true } }),
+    prisma.club.findUnique({
+      where: { id: clubId },
+      select: { id: true, name: true, slug: true, isActive: true, isInternal: true }
+    }),
     prisma.prospect.findFirst({
       where: {
         clubId,

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  canOpenClubDashboard,
   getClubNavGroups,
   getHomePath,
   getPlatformNavGroups,
@@ -11,6 +12,9 @@ const clubAdmin = { role: "ADMIN" } as const;
 const poolStaff = { role: "STAFF" } as const;
 const demoAdmin = { role: "ADMIN", demoAdmin: true } as const;
 const platformAdmin = { role: "ADMIN", platformAdmin: true } as const;
+
+const realClub = { isInternal: false };
+const internalClub = { isInternal: true };
 
 const labels = (groups: ReturnType<typeof getClubNavGroups>) =>
   groups.map(({ label, items }) => [label, items.map((item) => item.label)]);
@@ -56,19 +60,19 @@ describe("Venderly menu", () => {
 
 describe("opening /platform pages", () => {
   it.each([clubAdmin, poolStaff, demoAdmin, null])("sends %o to the club dashboard", (staff) => {
-    expect(getRoleRedirect(staff, { platformOnly: true })).toBe("/dashboard");
+    expect(getRoleRedirect(staff, realClub, { platformOnly: true })).toBe("/dashboard");
   });
 
   it("lets a platform admin in", () => {
-    expect(getRoleRedirect(platformAdmin, { platformOnly: true })).toBeNull();
+    expect(getRoleRedirect(platformAdmin, realClub, { platformOnly: true })).toBeNull();
   });
 });
 
 describe("opening admin pages of a club", () => {
   it("turns away pool staff and lets admins in", () => {
-    expect(getRoleRedirect(poolStaff, { adminOnly: true })).toBe("/dashboard");
-    expect(getRoleRedirect(clubAdmin, { adminOnly: true })).toBeNull();
-    expect(getRoleRedirect(poolStaff, {})).toBeNull();
+    expect(getRoleRedirect(poolStaff, realClub, { adminOnly: true })).toBe("/dashboard");
+    expect(getRoleRedirect(clubAdmin, realClub, { adminOnly: true })).toBeNull();
+    expect(getRoleRedirect(poolStaff, realClub, {})).toBeNull();
   });
 });
 
@@ -81,5 +85,26 @@ describe("after sign-in", () => {
   ])("takes a %s to the right place with the right label", (_who, staff, path, label) => {
     expect(getHomePath(staff)).toBe(path);
     expect(getRoleLabel(staff)).toBe(label);
+  });
+});
+
+describe("someone whose home club is Venderly's own", () => {
+  it.each([{}, { adminOnly: true }])("sends a Venderly admin from club pages (%o) to the Venderly workspace", (page) => {
+    expect(getRoleRedirect(platformAdmin, internalClub, page)).toBe("/platform/clubs");
+    expect(canOpenClubDashboard(platformAdmin, internalClub)).toBe(false);
+  });
+
+  it("lets a Venderly admin stay in the Venderly workspace", () => {
+    expect(getRoleRedirect(platformAdmin, internalClub, { platformOnly: true })).toBeNull();
+  });
+
+  it("keeps the club dashboard for a Venderly admin whose home club is a real club", () => {
+    expect(getRoleRedirect(platformAdmin, realClub, { adminOnly: true })).toBeNull();
+    expect(canOpenClubDashboard(platformAdmin, realClub)).toBe(true);
+  });
+
+  it("never sends anyone back and forth when they are not a Venderly admin", () => {
+    expect(getRoleRedirect(clubAdmin, internalClub, { platformOnly: true })).toBe("/dashboard");
+    expect(getRoleRedirect(clubAdmin, internalClub, {})).toBeNull();
   });
 });

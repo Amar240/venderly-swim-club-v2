@@ -39,7 +39,7 @@ const TOAST_COLORS = {
 type ProtectedRouteProps = { children: ReactNode; adminOnly?: boolean; platformOnly?: boolean };
 
 const ProtectedRoute = ({ children, adminOnly = false, platformOnly = false }: ProtectedRouteProps) => {
-  const { isAuthenticated, restoreDemoSession, staff } = useAuth();
+  const { club, isAuthenticated, restoreDemoSession, staff } = useAuth();
   const capabilityRef = useRef(getDemoCapability());
   const [attemptedRestore, setAttemptedRestore] = useState(false);
   const [restoreFailed, setRestoreFailed] = useState(false);
@@ -61,7 +61,7 @@ const ProtectedRoute = ({ children, adminOnly = false, platformOnly = false }: P
     return <Navigate to={getSignInPath()} replace />;
   }
 
-  const redirect = getRoleRedirect(staff, { adminOnly, platformOnly });
+  const redirect = getRoleRedirect(staff, club, { adminOnly, platformOnly });
   return redirect ? <Navigate to={redirect} replace /> : <>{children}</>;
 };
 

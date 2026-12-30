@@ -1,4 +1,4 @@
-import { randomInt } from "node:crypto";
+import { randomBytes, randomInt } from "node:crypto";
 import bcrypt from "bcrypt";
 import { z } from "zod";
 import { prisma } from "./prisma";
@@ -27,6 +27,9 @@ export const newPinSchema = z.string().superRefine((pin, context) => {
   const problem = getPinProblem(pin);
   if (problem) context.addIssue({ code: z.ZodIssueCode.custom, message: problem });
 });
+
+/** For people who sign in by email. Hashing 32 random bytes means no PIN can ever match. */
+export const createUnusablePinHash = (): Promise<string> => bcrypt.hash(randomBytes(32).toString("base64"), 10);
 
 export type StaffPinRecord = {
   id: string;

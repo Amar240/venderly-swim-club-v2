@@ -116,6 +116,28 @@ describe("Platform clubs API (integration)", () => {
     ]);
   });
 
+  it("hides the Venderly team's own club from the list and from every route about one club", async () => {
+    const internal = await prisma.club.create({ data: { name: "Venderly", slug: "venderly", isInternal: true } });
+    const colleague = await seedStaff({ clubId: internal.id, email: "colleague@example.com", role: "ADMIN" });
+    const before = await countCreated();
+
+    const list = await call("get", "/clubs");
+    expect(list.body.data.clubs.map((club: { id: string }) => club.id)).toEqual([homeClubId]);
+
+    const responses = [
+      await call("get", `/clubs/${internal.id}/admins`),
+      await call("post", `/clubs/${internal.id}/admins`, { adminName: "Pat Lee", adminEmail: "pat@example.com" }),
+      await call("post", `/clubs/${internal.id}/admins/${colleague.id}/resend-invite`),
+      await call("post", `/clubs/${internal.id}/webhook-secret`)
+    ];
+    for (const response of responses) {
+      expect(response.status).toBe(404);
+      expect(response.body.error.code).toBe("CLUB_NOT_FOUND");
+    }
+    expect(await countCreated()).toEqual(before);
+    expect(sendMailMock).not.toHaveBeenCalled();
+  });
+
   it("creates the club, its admin and an audit row, and emails the invite", async () => {
     const response = await call("post", "/clubs", newClub);
 

@@ -42,7 +42,7 @@ export type DigestData = {
 
 export const buildDigestData = async (): Promise<DigestData> => {
   const club = await prisma.club.findFirstOrThrow({
-    where: { isActive: true },
+    where: { isActive: true, isInternal: false },
     select: { id: true }
   });
   const window = getReportWindow("week");

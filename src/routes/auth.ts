@@ -36,9 +36,12 @@ const clubLookupLimit = createDemoRateLimit({
   createError: () => new HttpError(429, "TOO_MANY_REQUESTS", "Too many requests. Please wait 15 minutes and try again.")
 });
 
-/** The club, unless it is closed or is a demo that has ended. */
+/** The club, unless it is closed, is the Venderly team's own, or is a demo that has ended. */
 const findOpenClub = async (slug: string) => {
-  const club = await prisma.club.findFirst({ where: { slug, isActive: true }, select: sessionClubSelect });
+  const club = await prisma.club.findFirst({
+    where: { slug, isActive: true, isInternal: false },
+    select: sessionClubSelect
+  });
   if (!club) return null;
 
   const demo = await getDemoStatus(club.id);

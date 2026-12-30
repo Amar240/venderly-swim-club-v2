@@ -4,6 +4,7 @@ import {
   inviteClubAdmin,
   listClubAdmins,
   listClubs,
+  refuseInternalClub,
   resendAdminInvite,
   setWebhookSecret
 } from "../handlers/platform";
@@ -17,6 +18,7 @@ platformRouter.use(platformAuth);
 
 platformRouter.get("/clubs", listClubs);
 platformRouter.post("/clubs", createClub);
+platformRouter.use("/clubs/:id", refuseInternalClub);
 platformRouter.get("/clubs/:id/admins", listClubAdmins);
 platformRouter.post("/clubs/:id/admins", inviteClubAdmin);
 platformRouter.post("/clubs/:id/admins/:staffId/resend-invite", resendAdminInvite);

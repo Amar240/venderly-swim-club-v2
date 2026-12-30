@@ -40,7 +40,7 @@ describe("POST /api/v1/auth/login (integration)", () => {
 
     expect(response.status).toBe(200);
     expect(response.body.data.staff).toMatchObject({ role: "ADMIN", email: "admin@example.com", clubId });
-    expect(response.body.data.club).toEqual({ id: clubId, name: "Test Club", slug: "test-club" });
+    expect(response.body.data.club).toEqual({ id: clubId, name: "Test Club", slug: "test-club", isInternal: false });
 
     // The token must actually work against a protected endpoint
     const app = await getTestApp();
@@ -60,7 +60,12 @@ describe("POST /api/v1/auth/login (integration)", () => {
 
     const atOwnClub = await postLogin("432158", "10.1.0.9", "other-club");
     expect(atOwnClub.status).toBe(200);
-    expect(atOwnClub.body.data.club).toEqual({ id: otherClub.id, name: "Other Club", slug: "other-club" });
+    expect(atOwnClub.body.data.club).toEqual({
+      id: otherClub.id,
+      name: "Other Club",
+      slug: "other-club",
+      isInternal: false
+    });
   });
 
   it("answers the same for an unknown club as for a wrong PIN", async () => {
@@ -81,6 +86,15 @@ describe("POST /api/v1/auth/login (integration)", () => {
     await prisma.club.update({ where: { id: clubId }, data: { isActive: false } });
 
     expect((await postLogin("123458", "10.1.0.11")).status).toBe(401);
+  });
+
+  it("treats the Venderly team's own club like a closed one", async () => {
+    await prisma.club.update({ where: { id: clubId }, data: { isInternal: true } });
+
+    expect((await postLogin("123458", "10.1.0.13")).status).toBe(401);
+    const lookup = await request(await getTestApp()).get("/api/v1/auth/clubs/test-club");
+    expect(lookup.status).toBe(404);
+    expect(lookup.body.error.code).toBe("CLUB_NOT_FOUND");
   });
 
   it("no longer accepts a 4-digit PIN, even one saved before the change", async () => {

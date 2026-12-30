@@ -14,7 +14,7 @@ import {
 interface AccountMenuProps {
   /** The one button that opens the menu. */
   trigger: ReactNode;
-  /** The workspace's own menu items, shown above Sign out. */
+  /** The workspace's own menu items, shown above Sign out. May be empty. */
   children: ReactNode;
   signOutTitle: string;
   signOutHint: string;
@@ -30,8 +30,12 @@ export const AccountMenu = ({ trigger, children, signOutTitle, signOutHint }: Ac
       <DropdownMenu>
         <DropdownMenuTrigger asChild>{trigger}</DropdownMenuTrigger>
         <DropdownMenuContent side="top" align="start" className="w-56">
-          {children}
-          <DropdownMenuSeparator />
+          {children ? (
+            <>
+              {children}
+              <DropdownMenuSeparator />
+            </>
+          ) : null}
           <DropdownMenuItem
             onSelect={(event) => {
               event.preventDefault();

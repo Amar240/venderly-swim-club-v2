@@ -1,4 +1,4 @@
-import type { StaffSession } from "./auth";
+import type { SessionClub, StaffSession } from "./auth";
 
 export type NavItem = { label: string; to: string; count?: { value: number; unit: string } };
 export type NavGroup = { label: string; items: NavItem[] };
@@ -11,11 +11,22 @@ type Role = Pick<StaffSession, "role" | "demoAdmin" | "platformAdmin">;
 
 export const getHomePath = (staff: Role | null): string => (staff?.platformAdmin ? PLATFORM_HOME : CLUB_HOME);
 
+type HomeClub = Pick<SessionClub, "isInternal">;
+
+/**
+ * False for Venderly admins who belong to Venderly's own club: it has no members to manage.
+ * Only they can open the Venderly workspace, so sending anyone else there would loop.
+ */
+export const canOpenClubDashboard = (staff: Role | null, homeClub: HomeClub | null): boolean =>
+  !(staff?.platformAdmin && homeClub?.isInternal);
+
 /** Where to send someone who may not open a page, or null when they may. The server checks every request too. */
 export const getRoleRedirect = (
   staff: Role | null,
+  homeClub: HomeClub | null,
   { adminOnly = false, platformOnly = false }: { adminOnly?: boolean; platformOnly?: boolean }
 ): string | null => {
+  if (!platformOnly && !canOpenClubDashboard(staff, homeClub)) return PLATFORM_HOME;
   if (adminOnly && staff?.role !== "ADMIN") return CLUB_HOME;
   if (platformOnly && !staff?.platformAdmin) return CLUB_HOME;
   return null;

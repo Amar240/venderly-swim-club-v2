@@ -1,10 +1,9 @@
-import { randomBytes } from "node:crypto";
 import type { RequestHandler } from "express";
 import { Prisma } from "@prisma/client";
-import bcrypt from "bcrypt";
 import { z } from "zod";
 import { sendAdminInvite } from "../lib/adminInvite";
 import { prisma } from "../lib/prisma";
+import { createUnusablePinHash } from "../lib/staffPins";
 import { createWebhookSecret, hashWebhookSecret } from "../lib/webhookSecret";
 import { HttpError } from "../middleware/errorHandler";
 import type { StaffResponse } from "../middleware/jwtAuth";
@@ -83,11 +82,22 @@ const createClubAdmin = (
     select: adminSelect
   });
 
-// Legacy PIN column: hashing 32 random bytes means no PIN can ever match for this admin.
-const createUnusablePinHash = (): Promise<string> => bcrypt.hash(randomBytes(32).toString("base64"), 10);
-
 const getInviterName = async (tx: Prisma.TransactionClient, id: string): Promise<string> =>
   (await tx.staff.findUniqueOrThrow({ where: { id }, select: { name: true } })).name;
+
+/** Hides the Venderly team's own club from every route under /clubs/:id. */
+export const refuseInternalClub: RequestHandler = async (req, _res, next) => {
+  try {
+    const { id } = clubParamsSchema.parse(req.params);
+    const club = await prisma.club.findUnique({ where: { id }, select: { isInternal: true } });
+    if (club?.isInternal) throw new HttpError(404, "CLUB_NOT_FOUND", "Club was not found");
+  } catch (error) {
+    next(error);
+    return;
+  }
+
+  next();
+};
 
 export const listClubs: RequestHandler = async (_req, res, next) => {
   try {
@@ -97,7 +107,7 @@ export const listClubs: RequestHandler = async (_req, res, next) => {
     });
     const demoClubIds = demoProspects.flatMap(({ clubId }) => (clubId ? [clubId] : []));
     const clubs = await prisma.club.findMany({
-      where: { id: { notIn: demoClubIds } },
+      where: { id: { notIn: demoClubIds }, isInternal: false },
       orderBy: { createdAt: "desc" },
       select: {
         id: true,

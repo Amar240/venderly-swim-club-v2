@@ -51,7 +51,7 @@ describe("Email sign-in (integration)", () => {
   const wrongCode = (code: string) => (code === "000000" ? "111111" : "000000");
   const verify = (code: string) => post("/email/verify", { email, code });
 
-  const expectedClub = () => ({ id: clubId, name: "Test Club", slug: "test-club" });
+  const expectedClub = () => ({ id: clubId, name: "Test Club", slug: "test-club", isInternal: false });
 
   const seedPlatformAdmin = async () => {
     const staff = await seedStaff({ clubId, email, role: "ADMIN" });

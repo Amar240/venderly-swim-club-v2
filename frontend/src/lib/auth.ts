@@ -14,6 +14,8 @@ export interface SessionClub {
   id: string;
   name: string;
   slug: string;
+  /** True for the Venderly team's own club, which has no dashboard. */
+  isInternal: boolean;
 }
 
 /** What every sign-in response returns. */

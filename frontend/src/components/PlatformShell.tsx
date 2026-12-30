@@ -4,7 +4,7 @@ import { Link } from "react-router-dom";
 import { useAuth } from "../hooks/useAuth";
 import { useDocumentTitle } from "../hooks/useDocumentTitle";
 import { usePlatformClubs } from "../hooks/usePlatformClubs";
-import { CLUB_HOME, getPlatformNavGroups } from "../lib/workspaces";
+import { canOpenClubDashboard, CLUB_HOME, getPlatformNavGroups } from "../lib/workspaces";
 import { AccountMenu } from "./AccountMenu";
 import { DropdownMenuItem } from "./ui/dropdown-menu";
 import { WorkspaceFrame } from "./WorkspaceFrame";
@@ -30,7 +30,7 @@ export const PlatformShell = ({ children }: { children: ReactNode }) => {
 };
 
 const PlatformUserMenu = ({ children }: { children: ReactNode }) => {
-  const { club } = useAuth();
+  const { club, staff } = useAuth();
 
   return (
     <AccountMenu
@@ -38,12 +38,14 @@ const PlatformUserMenu = ({ children }: { children: ReactNode }) => {
       signOutTitle="Sign out of Venderly admin?"
       signOutHint="You will need an email code and your password to sign back in."
     >
-      <DropdownMenuItem asChild className="min-h-11">
-        <Link to={CLUB_HOME}>
-          <ArrowRightLeft className="h-4 w-4 shrink-0" aria-hidden="true" />
-          <span className="min-w-0 break-words">Go to {club?.name ?? "club"} dashboard</span>
-        </Link>
-      </DropdownMenuItem>
+      {canOpenClubDashboard(staff, club) ? (
+        <DropdownMenuItem asChild className="min-h-11">
+          <Link to={CLUB_HOME}>
+            <ArrowRightLeft className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span className="min-w-0 break-words">Go to {club?.name ?? "club"} dashboard</span>
+          </Link>
+        </DropdownMenuItem>
+      ) : null}
     </AccountMenu>
   );
 };

@@ -5,7 +5,7 @@ import { getInitials } from "../../frontend/src/lib/initials";
 const signedIn: SignedInSession = {
   token: "test-token",
   staff: { id: "staff-1", clubId: "club-1", email: "admin@example.com", name: "Test Admin", role: "ADMIN" },
-  club: { id: "club-1", name: "Test Club", slug: "test-club" }
+  club: { id: "club-1", name: "Test Club", slug: "test-club", isInternal: false }
 };
 
 describe("stored session", () => {
