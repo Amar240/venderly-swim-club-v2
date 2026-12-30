@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { goodbyeHandler, signedUpHandler, welcomeHandler } from "../handlers/memberPages";
+import { createAdminRouter } from "./admin";
 import { authRouter } from "./auth";
 import { apiV1Router } from "./apiV1";
 import { membersRouter, membershipsRouter } from "./apiV1";
@@ -7,7 +8,6 @@ import { demoRouter } from "./demo";
 import { demoAdminSessionRouter } from "./demoAdminSession";
 import { dashboardRouter } from "./dashboard";
 import { reportsRouter } from "./reports";
-import { pilotAdminRouter } from "./pilotAdmin";
 import { platformRouter } from "./platform";
 import { registrationWebhookRouter } from "./registrationWebhook";
 import { webhooksRouter } from "./webhooks";
@@ -44,7 +44,7 @@ export const createRoutes = (appMode = process.env.APP_MODE): Router => {
     pilotApi.use("/members", membersRouter);
     pilotApi.use("/memberships", membershipsRouter);
     pilotApi.use("/reports", reportsRouter);
-    pilotApi.use("/admin", pilotAdminRouter);
+    pilotApi.use("/admin", createAdminRouter({ hostsManyClubs: true }));
     pilotApi.use("/platform", platformRouter);
     router.use("/api/v1", pilotApi);
     router.use("/webhooks", registrationWebhookRouter);

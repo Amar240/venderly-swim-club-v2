@@ -4,7 +4,7 @@ import { Button } from "../components/ui/button";
 import { Card } from "../components/ui/card";
 import { Skeleton } from "../components/ui/skeleton";
 import { usePricing } from "../hooks/usePricing";
-import { describePricingError } from "../lib/apiErrors";
+import { canRetryAdminError, describePricingError } from "../lib/apiErrors";
 
 export const PricingSettings = () => {
   const { data: pricing, isError, error, isFetching, refetch } = usePricing();
@@ -17,9 +17,11 @@ export const PricingSettings = () => {
           title="We couldn't load your pricing"
           isAlert
           action={
-            <Button variant="outline" disabled={isFetching} onClick={() => void refetch()}>
-              {isFetching ? "Retrying…" : "Retry"}
-            </Button>
+            canRetryAdminError(error) ? (
+              <Button variant="outline" disabled={isFetching} onClick={() => void refetch()}>
+                {isFetching ? "Retrying…" : "Retry"}
+              </Button>
+            ) : null
           }
         >
           {describePricingError(error)}

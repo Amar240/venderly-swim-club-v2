@@ -14,7 +14,7 @@ import {
   updateMembershipEmergency,
   updatePerson
 } from "../handlers/memberEdit";
-import { adminRouter } from "./admin";
+import { createAdminRouter } from "./admin";
 import { authRouter } from "./auth";
 import { dashboardRouter } from "./dashboard";
 import { demoRouter } from "./demo";
@@ -91,7 +91,7 @@ apiV1Router.get("/health", (_req, res) => {
 apiV1Router.use("/auth", authRouter);
 apiV1Router.use("/dashboard", dashboardRouter);
 apiV1Router.use("/demo", demoRouter);
-apiV1Router.use("/admin", adminRouter);
+apiV1Router.use("/admin", createAdminRouter({ hostsManyClubs: false }));
 apiV1Router.use("/reports", reportsRouter);
 apiV1Router.use("/members", membersRouter);
 apiV1Router.use("/memberships", membershipsRouter);

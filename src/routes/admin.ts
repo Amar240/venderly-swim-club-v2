@@ -8,8 +8,8 @@ import {
   updateStaff
 } from "../handlers/admin";
 import {
-  getWebhookEvent,
-  listWebhookEvents,
+  createGetWebhookEvent,
+  createListWebhookEvents,
   replayWebhookEventHandler
 } from "../handlers/adminWebhooks";
 import { getPricingSettings, savePricingSettings } from "../handlers/clubSettings";
@@ -17,19 +17,30 @@ import { adminAuth } from "../middleware/adminAuth";
 import { jwtAuth } from "../middleware/jwtAuth";
 import { blockDemoFeature } from "../middleware/demoFeatureGuard";
 
-export const adminRouter = Router();
+/**
+ * The club admin routes for both full and pilot mode, so the two cannot drift apart.
+ * `hostsManyClubs` is true for pilot. There, events that match no club stay hidden, because they may
+ * belong to someone else's club, and replay is off, because it runs the gate handlers pilot does not have.
+ */
+export const createAdminRouter = ({ hostsManyClubs }: { hostsManyClubs: boolean }): Router => {
+  const router = Router();
 
-adminRouter.use(jwtAuth);
-adminRouter.use(adminAuth);
+  router.use(jwtAuth);
+  router.use(adminAuth);
 
-adminRouter.get("/staff", blockDemoFeature, listStaff);
-adminRouter.post("/staff", blockDemoFeature, createStaff);
-adminRouter.patch("/staff/:id", blockDemoFeature, updateStaff);
-adminRouter.delete("/staff/:id", blockDemoFeature, deactivateStaff);
-adminRouter.get("/activity", listActivity);
-adminRouter.get("/edits", listEditActivity);
-adminRouter.get("/settings/pricing", blockDemoFeature, getPricingSettings);
-adminRouter.put("/settings/pricing", blockDemoFeature, savePricingSettings);
-adminRouter.get("/webhooks", listWebhookEvents);
-adminRouter.get("/webhooks/:id", getWebhookEvent);
-adminRouter.post("/webhooks/:id/replay", replayWebhookEventHandler);
+  router.get("/activity", listActivity);
+  router.get("/edits", listEditActivity);
+
+  router.use(["/staff", "/settings", "/webhooks"], blockDemoFeature);
+  router.get("/staff", listStaff);
+  router.post("/staff", createStaff);
+  router.patch("/staff/:id", updateStaff);
+  router.delete("/staff/:id", deactivateStaff);
+  router.get("/settings/pricing", getPricingSettings);
+  router.put("/settings/pricing", savePricingSettings);
+  router.get("/webhooks", createListWebhookEvents({ hostsManyClubs }));
+  router.get("/webhooks/:id", createGetWebhookEvent({ hostsManyClubs }));
+  if (!hostsManyClubs) router.post("/webhooks/:id/replay", replayWebhookEventHandler);
+
+  return router;
+};

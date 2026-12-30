@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { RotateCcw } from "lucide-react";
 import { toast } from "sonner";
+import { LoadError } from "../components/LoadError";
 import { Badge } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
 import {
@@ -19,6 +20,7 @@ import {
   type WebhookEventListItem,
   type WebhookEventStatus
 } from "../lib/api";
+import { pollOnceLoaded } from "../lib/queryClient";
 
 type StatusFilter = "ALL" | "FAILED" | "PROCESSED";
 
@@ -32,7 +34,8 @@ const ENDPOINT_LABELS: Record<WebhookEndpoint, string> = {
   signup: "New Signup",
   checkin: "Check-In",
   signout: "Sign-Out",
-  guestpass: "Guest Pass"
+  guestpass: "Guest Pass",
+  registration: "Registration"
 };
 
 const formatTime = (value: string): string =>
@@ -75,7 +78,7 @@ export const AdminWebhooks = () => {
         status: statusFilter === "ALL" ? undefined : statusFilter,
         limit: 50
       }),
-    refetchInterval: 10_000
+    refetchInterval: pollOnceLoaded
   });
   const replayMutation = useMutation({
     mutationFn: replayWebhookEvent,
@@ -88,6 +91,7 @@ export const AdminWebhooks = () => {
     }
   });
   const events = webhooksQuery.data?.events ?? [];
+  const canReplay = webhooksQuery.data?.canReplay ?? false;
   const rows = useMemo(
     () =>
       events.map((event) => ({
@@ -106,7 +110,7 @@ export const AdminWebhooks = () => {
       <div>
         <h1 className="text-3xl font-bold text-brand-navy">Form Submissions</h1>
         <p className="mt-1 text-sm text-slate-500">
-          Every signup, check-in, sign-out, and guest pass purchase that came in from the online forms.
+          Every signup, registration, check-in, sign-out, and guest pass purchase that came in from the online forms.
         </p>
       </div>
 
@@ -131,19 +135,29 @@ export const AdminWebhooks = () => {
               <TableHead>Type</TableHead>
               <TableHead>Member</TableHead>
               <TableHead>Status</TableHead>
-              <TableHead className="w-32 text-right">Action</TableHead>
+              {canReplay ? <TableHead className="w-32 text-right">Action</TableHead> : null}
             </TableRow>
           </TableHeader>
           <TableBody>
             {webhooksQuery.isLoading ? (
               <TableRow>
-                <TableCell colSpan={5} className="py-10 text-center text-slate-500">
+                <TableCell colSpan={canReplay ? 5 : 4} className="py-10 text-center text-slate-500">
                   Loading...
+                </TableCell>
+              </TableRow>
+            ) : webhooksQuery.isLoadingError ? (
+              <TableRow>
+                <TableCell colSpan={canReplay ? 5 : 4}>
+                  <LoadError
+                    title="We couldn't load your form submissions"
+                    error={webhooksQuery.error}
+                    onRetry={() => void webhooksQuery.refetch()}
+                  />
                 </TableCell>
               </TableRow>
             ) : rows.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={5} className="py-10 text-center text-slate-500">
+                <TableCell colSpan={canReplay ? 5 : 4} className="py-10 text-center text-slate-500">
                   {statusFilter === "FAILED" ? "Nothing has failed. All good!" : "No activity yet."}
                 </TableCell>
               </TableRow>
@@ -157,24 +171,30 @@ export const AdminWebhooks = () => {
                     <div>
                       <Badge className={statusBadgeClass(event.status)}>{statusLabel(event.status)}</Badge>
                       {event.status === "FAILED" && (
-                        <p className="mt-1 text-xs text-slate-500">Something went wrong. Click Replay to try again.</p>
+                        <p className="mt-1 text-xs text-slate-500">
+                          {canReplay
+                            ? "This did not go through. Click Replay to try again."
+                            : "This did not go through. Contact Venderly for help."}
+                        </p>
                       )}
                     </div>
                   </TableCell>
-                  <TableCell className="text-right">
-                    {event.status === "FAILED" ? (
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        onClick={() => replay(event)}
-                        disabled={replayMutation.isPending}
-                      >
-                        <RotateCcw className="h-4 w-4" />
-                        Replay
-                      </Button>
-                    ) : null}
-                  </TableCell>
+                  {canReplay ? (
+                    <TableCell className="text-right">
+                      {event.status === "FAILED" ? (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          onClick={() => replay(event)}
+                          disabled={replayMutation.isPending}
+                        >
+                          <RotateCcw className="h-4 w-4" />
+                          Replay
+                        </Button>
+                      ) : null}
+                    </TableCell>
+                  ) : null}
                 </TableRow>
               ))
             )}

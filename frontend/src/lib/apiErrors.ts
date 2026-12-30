@@ -19,10 +19,43 @@ export const describePlatformError = (error: unknown): string => {
   return SERVER_PROBLEM;
 };
 
+const getStatus = (error: unknown): number | undefined =>
+  axios.isAxiosError(error) ? error.response?.status : undefined;
+
+/** Says why a club admin page did not load or save, and what to do next. */
+export const describeAdminError = (error: unknown): string => {
+  const status = getStatus(error);
+  if (status === undefined) return UNREACHABLE;
+  if (getErrorCode(error) === "DEMO_FEATURE_UNAVAILABLE") return "This page is not part of the demo.";
+  if (status === 403) return "Only a club admin can use this page. Ask a club admin to do this.";
+  if (status === 404) return "This page is not available for your club yet. Contact Venderly to have it turned on.";
+  return SERVER_PROBLEM;
+};
+
+/** Trying again cannot help someone who may not use the page, or a page that is not there. */
+export const canRetryAdminError = (error: unknown): boolean => ![403, 404].includes(getStatus(error) ?? 0);
+
+export const describeStaffError = (error: unknown): string => {
+  switch (getErrorCode(error)) {
+    case "LAST_ADMIN":
+      return "Cannot change the only active admin.";
+    case "PIN_TAKEN":
+      return "That PIN is already assigned to an active staff member.";
+    case "EMAIL_TAKEN":
+      return "That email is already assigned to another staff member.";
+    case "STAFF_NOT_FOUND":
+      return "We couldn't find that staff member. Reload the page and try again.";
+    case "VALIDATION_ERROR":
+      return "Check the name, email and PIN, then try again.";
+    default:
+      return describeAdminError(error);
+  }
+};
+
 export const describePricingError = (error: unknown): string => {
   if (!axios.isAxiosError<{ error?: { message?: string } }>(error) || !error.response) return UNREACHABLE;
   const { status, data } = error.response;
   if (status === 400 && data?.error?.message) return data.error.message;
   if (status === 403) return "Only a club admin can see or change pricing. Ask a club admin to do this.";
-  return SERVER_PROBLEM;
+  return describeAdminError(error);
 };

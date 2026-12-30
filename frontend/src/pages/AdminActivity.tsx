@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { LoadError } from "../components/LoadError";
 import { Badge } from "../components/ui/badge";
 import { Input } from "../components/ui/input";
 import { Label } from "../components/ui/label";
@@ -12,6 +13,7 @@ import {
   TableRow
 } from "../components/ui/table";
 import { fetchActivity, fetchEditActivity, fetchStaff } from "../lib/api";
+import { pollOnceLoaded } from "../lib/queryClient";
 import { useAuth } from "../hooks/useAuth";
 
 const todayInputValue = (): string => {
@@ -77,13 +79,13 @@ export const AdminActivity = () => {
   const activityQuery = useQuery({
     queryKey: ["admin", "activity", staffId, date],
     queryFn: () => fetchActivity({ staffId: staffId || undefined, date, limit: 100 }),
-    refetchInterval: 10_000,
+    refetchInterval: pollOnceLoaded,
     enabled: activeFeed === "checkins"
   });
   const editActivityQuery = useQuery({
     queryKey: ["admin", "edits", staffId, date],
     queryFn: () => fetchEditActivity({ staffId: staffId || undefined, date, limit: 100 }),
-    refetchInterval: 10_000,
+    refetchInterval: pollOnceLoaded,
     enabled: activeFeed === "edits"
   });
   const staff = currentStaff?.demoAdmin && currentStaff
@@ -184,6 +186,16 @@ export const AdminActivity = () => {
                     Loading activity...
                   </TableCell>
                 </TableRow>
+              ) : activityQuery.isLoadingError ? (
+                <TableRow>
+                  <TableCell colSpan={4}>
+                    <LoadError
+                      title="We couldn't load the check-ins"
+                      error={activityQuery.error}
+                      onRetry={() => void activityQuery.refetch()}
+                    />
+                  </TableCell>
+                </TableRow>
               ) : formattedRows.length === 0 ? (
                 <TableRow>
                   <TableCell colSpan={4} className="py-10 text-center text-slate-500">
@@ -228,6 +240,16 @@ export const AdminActivity = () => {
                 <TableRow>
                   <TableCell colSpan={4} className="py-10 text-center text-slate-500">
                     Loading edits...
+                  </TableCell>
+                </TableRow>
+              ) : editActivityQuery.isLoadingError ? (
+                <TableRow>
+                  <TableCell colSpan={5}>
+                    <LoadError
+                      title="We couldn't load the edits"
+                      error={editActivityQuery.error}
+                      onRetry={() => void editActivityQuery.refetch()}
+                    />
                   </TableCell>
                 </TableRow>
               ) : formattedEditRows.length === 0 ? (

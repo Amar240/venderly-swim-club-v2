@@ -22,6 +22,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "../components/ui/card"
 import { Input } from "../components/ui/input";
 import { Skeleton } from "../components/ui/skeleton";
 import { getReportsSummary, type ReportRange, type ReportsSummary } from "../lib/api";
+import { canRetryAdminError, describeAdminError } from "../lib/apiErrors";
 import { cn } from "../lib/utils";
 
 const RANGES: Array<{ value: ReportRange; label: string }> = [
@@ -255,11 +256,13 @@ export const Reports = () => {
         <Card className={REPORT_CARD_CLASS}>
           <CardContent className={cn(REPORT_CARD_CONTENT_CLASS, "flex flex-col items-center gap-4 py-16 text-center")}>
             <h1 className="text-2xl font-bold text-brand-navy">Reports could not load</h1>
-            <p className="max-w-md text-sm text-slate-500">Try again in a moment. If this keeps happening, check the backend logs.</p>
-            <Button onClick={() => query.refetch()} className="bg-brand-primary text-white hover:bg-brand-primary/90">
-              <RefreshCw className="h-4 w-4" />
-              Retry
-            </Button>
+            <p className="max-w-md text-sm text-slate-500">{describeAdminError(query.error)}</p>
+            {canRetryAdminError(query.error) ? (
+              <Button onClick={() => query.refetch()} className="bg-brand-primary text-white hover:bg-brand-primary/90">
+                <RefreshCw className="h-4 w-4" />
+                Retry
+              </Button>
+            ) : null}
           </CardContent>
         </Card>
       </main>

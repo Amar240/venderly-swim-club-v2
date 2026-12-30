@@ -280,6 +280,7 @@ describe("pilot demo club isolation", () => {
     for (const response of [
       await request(app).get("/api/v1/admin/staff").set(headers),
       await request(app).post("/api/v1/admin/staff").set(headers).send({}),
+      await request(app).get("/api/v1/admin/webhooks").set(headers),
       await request(app).post("/api/v1/dashboard/capacity").set(headers).send({ capacity: 50 }),
       await request(app).delete(`/api/v1/members/persons/${household.persons[1]!.id}`).set(headers)
     ]) {
@@ -287,7 +288,6 @@ describe("pilot demo club isolation", () => {
       expect(response.body.error.code).toBe("DEMO_FEATURE_UNAVAILABLE");
     }
 
-    await request(app).get("/api/v1/admin/webhooks").set(headers).expect(404);
     await request(app).post("/webhooks/ghl/checkin").send({}).expect(404);
     await request(app).get("/welcome").expect(404);
   });

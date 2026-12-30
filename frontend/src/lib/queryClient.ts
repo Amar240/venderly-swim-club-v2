@@ -1,4 +1,4 @@
-import { QueryClient } from "@tanstack/react-query";
+import { type Query, QueryClient } from "@tanstack/react-query";
 
 export const queryClient = new QueryClient({
   defaultOptions: {
@@ -9,3 +9,7 @@ export const queryClient = new QueryClient({
     }
   }
 });
+
+/** Refreshes a list every 10 seconds, but leaves an error on screen until the person retries. */
+export const pollOnceLoaded = (query: Pick<Query, "state">): number | false =>
+  query.state.data === undefined ? false : 10_000;

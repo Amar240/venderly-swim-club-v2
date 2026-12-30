@@ -1,10 +1,10 @@
-import axios from "axios";
 import { MoreHorizontal, Plus } from "lucide-react";
 import type { ReactNode } from "react";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { ClubSignInLink } from "../components/ClubSignInLink";
+import { LoadError } from "../components/LoadError";
 import { Badge } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
 import {
@@ -39,6 +39,7 @@ import {
   updateStaff,
   type StaffMember
 } from "../lib/api";
+import { describeStaffError } from "../lib/apiErrors";
 import { getPinProblem, PIN_LENGTH } from "../lib/pins";
 
 const emptyCreateForm = {
@@ -46,27 +47,6 @@ const emptyCreateForm = {
   email: "",
   pin: "",
   role: "STAFF" as StaffMember["role"]
-};
-
-const errorCode = (error: unknown): string | undefined =>
-  axios.isAxiosError(error) ? (error.response?.data as { error?: { code?: string } } | undefined)?.error?.code : undefined;
-
-const errorMessage = (error: unknown): string => {
-  const code = errorCode(error);
-
-  if (code === "LAST_ADMIN") {
-    return "Cannot change the only active admin.";
-  }
-
-  if (code === "PIN_TAKEN") {
-    return "That PIN is already assigned to an active staff member.";
-  }
-
-  if (code === "EMAIL_TAKEN") {
-    return "That email is already assigned to another staff member.";
-  }
-
-  return "Something went wrong.";
 };
 
 export const AdminStaff = () => {
@@ -97,7 +77,7 @@ export const AdminStaff = () => {
       await invalidateStaff();
     },
     onError: (error) => {
-      const message = errorMessage(error);
+      const message = describeStaffError(error);
       setInlineError(message);
       toast.error(message);
     }
@@ -113,7 +93,7 @@ export const AdminStaff = () => {
       await invalidateStaff();
     },
     onError: (error) => {
-      const message = errorMessage(error);
+      const message = describeStaffError(error);
       setInlineError(message);
       toast.error(message);
     }
@@ -128,7 +108,7 @@ export const AdminStaff = () => {
       await invalidateStaff();
     },
     onError: (error) => {
-      const message = errorMessage(error);
+      const message = describeStaffError(error);
       setInlineError(message);
       toast.error(message);
     }
@@ -208,11 +188,12 @@ export const AdminStaff = () => {
               </TableRow>
             ) : staffQuery.isError ? (
               <TableRow>
-                <TableCell colSpan={5} className="py-10 text-center text-slate-500">
-                  <p>We couldn&apos;t load your staff.</p>
-                  <Button variant="outline" className="mt-3" onClick={() => void staffQuery.refetch()}>
-                    Try again
-                  </Button>
+                <TableCell colSpan={5}>
+                  <LoadError
+                    title="We couldn't load your staff"
+                    error={staffQuery.error}
+                    onRetry={() => void staffQuery.refetch()}
+                  />
                 </TableCell>
               </TableRow>
             ) : staff.length === 0 ? (

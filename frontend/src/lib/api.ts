@@ -368,7 +368,7 @@ export interface ReportsSummary {
 }
 
 export type WebhookEventStatus = "RECEIVED" | "PROCESSED" | "FAILED";
-export type WebhookEndpoint = "signup" | "checkin" | "signout" | "guestpass";
+export type WebhookEndpoint = "signup" | "checkin" | "signout" | "guestpass" | "registration";
 
 export interface WebhookEventListItem {
   id: string;
@@ -378,6 +378,12 @@ export interface WebhookEventListItem {
   receivedAt: string;
   processedAt: string | null;
   memberName: string;
+}
+
+export interface WebhookEventList {
+  events: WebhookEventListItem[];
+  /** False on servers that cannot run an event again. */
+  canReplay: boolean;
 }
 
 export type SignInClub = Pick<SessionClub, "name" | "slug">;
@@ -600,8 +606,8 @@ export const fetchWebhookEvents = async (params: {
   status?: WebhookEventStatus;
   endpoint?: WebhookEndpoint;
   limit?: number;
-}): Promise<{ events: WebhookEventListItem[] }> => {
-  const response = await api.get<{ events: WebhookEventListItem[] }>("/admin/webhooks", { params });
+}): Promise<WebhookEventList> => {
+  const response = await api.get<WebhookEventList>("/admin/webhooks", { params });
   return response.data;
 };
 

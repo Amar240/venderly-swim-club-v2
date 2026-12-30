@@ -1,5 +1,5 @@
 import type { RequestHandler } from "express";
-import { WebhookEventStatus } from "@prisma/client";
+import type { Prisma, WebhookEventStatus } from "@prisma/client";
 import { z } from "zod";
 import { checkInHandler } from "./checkin";
 import { guestPassPurchaseHandler } from "./guestPassPurchase";
@@ -62,7 +62,13 @@ const serializeWebhookEvent = (event: {
   memberName: extractWebhookMemberName(event.rawPayload)
 });
 
-export const listWebhookEvents: RequestHandler = async (req, res, next) => {
+type WebhookAccess = { hostsManyClubs: boolean };
+
+/** An event that matched no club has no owner. Only a server with a single club may show it to that club's admin. */
+const visibleTo = (clubId: string, { hostsManyClubs }: WebhookAccess): Prisma.WebhookEventWhereInput =>
+  hostsManyClubs ? { clubId } : { OR: [{ clubId }, { clubId: null }] };
+
+export const createListWebhookEvents = (access: WebhookAccess): RequestHandler => async (req, res, next) => {
   try {
     const staffResponse = res as StaffResponse;
     const clubId = staffResponse.locals.staff.clubId;
@@ -71,7 +77,7 @@ export const listWebhookEvents: RequestHandler = async (req, res, next) => {
       where: {
         ...(status ? { status } : {}),
         ...(endpoint ? { endpoint } : {}),
-        OR: [{ clubId }, { clubId: null }]
+        ...visibleTo(clubId, access)
       },
       orderBy: { receivedAt: "desc" },
       take: limit,
@@ -86,13 +92,13 @@ export const listWebhookEvents: RequestHandler = async (req, res, next) => {
       }
     });
 
-    res.json({ events: events.map(serializeWebhookEvent) });
+    res.json({ events: events.map(serializeWebhookEvent), canReplay: !access.hostsManyClubs });
   } catch (error) {
     next(error);
   }
 };
 
-export const getWebhookEvent: RequestHandler = async (req, res, next) => {
+export const createGetWebhookEvent = (access: WebhookAccess): RequestHandler => async (req, res, next) => {
   try {
     const staffResponse = res as StaffResponse;
     const clubId = staffResponse.locals.staff.clubId;
@@ -100,7 +106,7 @@ export const getWebhookEvent: RequestHandler = async (req, res, next) => {
     const event = await prisma.webhookEvent.findFirst({
       where: {
         id,
-        OR: [{ clubId }, { clubId: null }]
+        ...visibleTo(clubId, access)
       },
       select: {
         id: true,
