@@ -1,4 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { isAxiosError } from "axios";
 import { toast } from "sonner";
 import {
   postManualCheckin,
@@ -133,8 +134,10 @@ export const useManualCheckin = () => {
         queryClient.setQueryData(["members", "detail", context.detailPersonId], context.previousDetail);
       }
 
-      const message = (error as any)?.response?.data?.error?.message ?? "Couldn't check in";
-      toast.error(message);
+      const serverMessage = isAxiosError<{ error?: { message?: string } }>(error)
+        ? error.response?.data?.error?.message
+        : undefined;
+      toast.error(serverMessage ?? "Couldn't check in");
     },
     onSuccess: (data, variables) => {
       toast.success(`✓ Welcome ${data.personName}!`);

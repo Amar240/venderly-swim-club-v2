@@ -1,11 +1,10 @@
-import { useEffect, useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { LogOut, Settings, Volume2, Waves } from "lucide-react";
+import { LogOut, Volume2, Waves } from "lucide-react";
 import { useLogout } from "../hooks/useAuth";
-import { useDashboardSummary } from "../hooks/useDashboard";
 import { useUiPrefs } from "../hooks/useUiPrefs";
-import { postUpdateCapacity } from "../lib/api";
+import { postUpdateCapacity, type DashboardSummary } from "../lib/api";
 import { cn } from "../lib/utils";
 import { Button } from "./ui/button";
 import {
@@ -27,7 +26,8 @@ import { Input } from "./ui/input";
 import { Label } from "./ui/label";
 import { useAuth } from "../hooks/useAuth";
 
-export const SettingsMenu = () => {
+/** The settings menu. `children` is the one button that opens it. */
+export const SettingsMenu = ({ children }: { children: ReactNode }) => {
   const logout = useLogout();
   const { staff } = useAuth();
   const { soundEnabled, toggleSound } = useUiPrefs();
@@ -35,7 +35,6 @@ export const SettingsMenu = () => {
   const [signOutDialogOpen, setSignOutDialogOpen] = useState(false);
   const [capacityInput, setCapacityInput] = useState("");
   const queryClient = useQueryClient();
-  const summary = useDashboardSummary().data;
   const capacityMutation = useMutation({
     mutationFn: (capacity: number) => postUpdateCapacity(capacity),
     onSuccess: (data) => {
@@ -46,12 +45,12 @@ export const SettingsMenu = () => {
     onError: () => toast.error("Couldn't update capacity")
   });
 
-  useEffect(() => {
-    if (capacityDialogOpen && summary) {
-      setCapacityInput(String(summary.poolCapacity));
-    }
-  }, [capacityDialogOpen, summary]);
-
+  const openCapacityDialog = () => {
+    // Read once: the shell keeps this fresh, and a later refresh must not replace what is being typed.
+    const summary = queryClient.getQueryData<DashboardSummary>(["dashboard", "summary"]);
+    setCapacityInput(summary ? String(summary.poolCapacity) : "");
+    setCapacityDialogOpen(true);
+  };
 
   const saveCapacity = () => {
     const capacity = Number.parseInt(capacityInput, 10);
@@ -67,12 +66,8 @@ export const SettingsMenu = () => {
   return (
     <>
       <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button variant="ghost" size="icon" aria-label="Settings" className="h-11 w-11">
-            <Settings className="h-5 w-5" />
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-64">
+        <DropdownMenuTrigger asChild>{children}</DropdownMenuTrigger>
+        <DropdownMenuContent side="top" align="start" className="w-56">
           <ToggleRow icon={Volume2} label="Sound" checked={soundEnabled} onToggle={toggleSound} />
           {!staff?.demoAdmin ? (
             <>
@@ -80,7 +75,7 @@ export const SettingsMenu = () => {
               <DropdownMenuItem
                 onSelect={(event) => {
                   event.preventDefault();
-                  setCapacityDialogOpen(true);
+                  openCapacityDialog();
                 }}
                 className="min-h-11"
               >

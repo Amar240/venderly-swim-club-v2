@@ -6,6 +6,7 @@ import { HttpError } from "../middleware/errorHandler";
 import { logger } from "./logger";
 import { MailerConfigError, sendMail } from "./mailer";
 import { prisma } from "./prisma";
+import { sessionClubSelect } from "./staffTokens";
 
 const CODE_LIFETIME_MS = 10 * 60 * 1000;
 export const MAX_LOGIN_ATTEMPTS = 5;
@@ -31,7 +32,8 @@ export const signInStaffSelect = {
   name: true,
   role: true,
   isPlatformAdmin: true,
-  accountPasswordHash: true
+  accountPasswordHash: true,
+  club: { select: sessionClubSelect }
 } satisfies Prisma.StaffSelect;
 
 export type SignInStaff = Prisma.StaffGetPayload<{ select: typeof signInStaffSelect }>;

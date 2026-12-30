@@ -1,7 +1,10 @@
 import jwt from "jsonwebtoken";
-import type { StaffRole } from "@prisma/client";
+import type { Prisma, StaffRole } from "@prisma/client";
 import { HttpError } from "../middleware/errorHandler";
 import type { AuthMethod } from "../types";
+
+/** The club details every sign-in response carries, so the app can show whose club it is. */
+export const sessionClubSelect = { id: true, name: true, slug: true } satisfies Prisma.ClubSelect;
 
 type TokenStaff = {
   id: string;

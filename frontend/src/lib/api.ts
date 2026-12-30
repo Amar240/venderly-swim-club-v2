@@ -1,5 +1,5 @@
 import axios from "axios";
-import { authStore, type StaffSession } from "./auth";
+import { authStore, type SessionClub, type SignedInSession, type StaffSession } from "./auth";
 
 export const api = axios.create({
   baseURL: "/api/v1",
@@ -31,10 +31,7 @@ api.interceptors.response.use(
 
 export interface LoginResponse {
   status: "ok";
-  data: {
-    token: string;
-    staff: StaffSession;
-  };
+  data: SignedInSession;
 }
 
 export interface DemoAdminSessionResponse {
@@ -44,6 +41,7 @@ export interface DemoAdminSessionResponse {
   expiresAt: string;
   alreadyCreated: boolean;
   staff: StaffSession & { role: "ADMIN"; demoAdmin: true };
+  club: SessionClub;
 }
 
 export const fetchDemoCapabilities = async (): Promise<{ fullAdmin: boolean }> => {

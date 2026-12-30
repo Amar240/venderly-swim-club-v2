@@ -17,7 +17,7 @@ import {
   type SignInStaff
 } from "../lib/loginCodes";
 import { readChallengeToken, readSetupToken, signChallengeToken, signSetupToken } from "../lib/signInTokens";
-import { signStaffToken } from "../lib/staffTokens";
+import { sessionClubSelect, signStaffToken } from "../lib/staffTokens";
 
 const MAX_FAILED_LOGIN_ATTEMPTS = 5;
 const LOGIN_ATTEMPT_WINDOW_MS = 15 * 60 * 1000;
@@ -82,7 +82,8 @@ authRouter.post("/login", async (req, res, next) => {
         email: true,
         passwordHash: true,
         name: true,
-        role: true
+        role: true,
+        club: { select: sessionClubSelect }
       }
     });
 
@@ -127,7 +128,8 @@ authRouter.post("/login", async (req, res, next) => {
           name: staff.name,
           role: staff.role,
           ...(demoAdmin ? { demoAdmin: true } : {})
-        }
+        },
+        club: staff.club
       }
     });
   } catch (error) {
@@ -180,7 +182,8 @@ const createEmailSession = (staff: SignInStaff, amr: "email_code" | "password+em
       name: staff.name,
       role: staff.role,
       ...(platformAdmin ? { platformAdmin: true } : {})
-    }
+    },
+    club: staff.club
   };
 };
 

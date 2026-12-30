@@ -65,7 +65,7 @@ demoAdminSessionRouter.post("/:clubId/admin-session", sessionRateLimit, async (r
   try {
     const { clubId } = paramsSchema.parse(req.params);
     const { prospectId } = bodySchema.parse(req.body);
-    const { prospect } = await getActiveDemoProspect(clubId, prospectId);
+    const { club, prospect } = await getActiveDemoProspect(clubId, prospectId);
     const emailCandidates = demoStaffEmailCandidates(prospect.email, clubId);
 
     let staff = await prisma.staff.findFirst({
@@ -128,7 +128,8 @@ demoAdminSessionRouter.post("/:clubId/admin-session", sessionRateLimit, async (r
         ...staff,
         role: "ADMIN",
         demoAdmin: true
-      }
+      },
+      club: { id: club.id, name: club.name, slug: club.slug }
     });
   } catch (error) {
     next(error);

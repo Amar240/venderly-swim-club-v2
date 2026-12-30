@@ -42,6 +42,7 @@ describe("pilot demo admin sessions", () => {
       alreadyCreated: false,
       staff: { clubId: club.id, role: "ADMIN", demoAdmin: true }
     });
+    expect(first.body.club).toEqual({ id: club.id, name: club.name, slug: club.slug });
 
     const second = await createSession(club.id, prospect.id).expect(200);
     expect(second.body).toMatchObject({

@@ -1,14 +1,14 @@
 import { createContext, type PropsWithChildren, useContext, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { postDemoAdminSession, postLogin, type LoginResponse } from "../lib/api";
-import { authStore, type AuthSession } from "../lib/auth";
+import { postDemoAdminSession, postLogin } from "../lib/api";
+import { authStore, type AuthSession, type SignedInSession } from "../lib/auth";
 import { queryClient } from "../lib/queryClient";
 import { clearDemoCapability, getDemoCapability } from "../lib/demoSession";
 
 interface AuthContextValue extends AuthSession {
   isAuthenticated: boolean;
   login: (pin: string) => Promise<void>;
-  startSession: (session: LoginResponse["data"]) => void;
+  startSession: (session: SignedInSession) => void;
   logout: () => void;
   isRestoring: boolean;
   restoreDemoSession: () => Promise<boolean>;
@@ -35,7 +35,7 @@ export const AuthProvider = ({ children }: PropsWithChildren) => {
           try {
             const response = await postDemoAdminSession(capability.demoClubId, capability.prospectId);
             queryClient.clear();
-            authStore.setSession(response.token, response.staff, { demoTempPin: null });
+            authStore.setSession(response, { demoTempPin: null });
             return true;
           } catch {
             clearDemoCapability();
@@ -57,9 +57,9 @@ export const AuthProvider = ({ children }: PropsWithChildren) => {
       restoreDemoSession,
       login: async (pin: string) => {
         const response = await postLogin(pin);
-        authStore.setSession(response.data.token, response.data.staff);
+        authStore.setSession(response.data);
       },
-      startSession: ({ token, staff }) => authStore.setSession(token, staff),
+      startSession: (signedIn) => authStore.setSession(signedIn),
       logout: () => {
         clearDemoCapability();
         authStore.clear();

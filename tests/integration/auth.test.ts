@@ -42,6 +42,7 @@ describe("POST /api/v1/auth/login (integration)", () => {
 
     expect(response.status).toBe(200);
     expect(response.body.data.staff).toMatchObject({ role: "ADMIN", email: "admin@example.com", clubId });
+    expect(response.body.data.club).toEqual({ id: clubId, name: "Test Club", slug: "test-club" });
 
     // The token must actually work against a protected endpoint
     const app = await getTestApp();
@@ -49,6 +50,17 @@ describe("POST /api/v1/auth/login (integration)", () => {
       .get("/api/v1/members")
       .set("Authorization", `Bearer ${response.body.data.token}`);
     expect(protectedResponse.status).toBe(200);
+  });
+
+  it("names the club the PIN belongs to when there are several clubs", async () => {
+    const otherClub = await prisma.club.create({ data: { name: "Other Club", slug: "other-club" } });
+    const guard = await seedStaff({ clubId: otherClub.id, email: "guard@example.com", pin: "4321" });
+    createdStaffIds.push(guard.id);
+
+    const response = await postLogin("4321", "10.1.0.9");
+
+    expect(response.status).toBe(200);
+    expect(response.body.data.club).toEqual({ id: otherClub.id, name: "Other Club", slug: "other-club" });
   });
 
   it("never gives platformAdmin to a PIN login, even for flagged staff", async () => {

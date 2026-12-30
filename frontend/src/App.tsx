@@ -3,7 +3,7 @@ import { LazyMotion, domAnimation } from "framer-motion";
 import { lazy, Suspense, type ReactNode, useEffect, useRef, useState } from "react";
 import { BrowserRouter, Navigate, Outlet, Route, Routes } from "react-router-dom";
 import { Toaster } from "sonner";
-import { TopBar } from "./components/TopBar";
+import { AppShell } from "./components/AppShell";
 import { DemoAdminTourProvider } from "./components/DemoAdminTour";
 import { Card, CardContent } from "./components/ui/card";
 import { Skeleton } from "./components/ui/skeleton";
@@ -60,10 +60,9 @@ const RootRedirect = () => {
 
 const StaffLayout = () => (
   <DemoAdminTourProvider>
-    <div className="min-h-screen bg-brand-background">
-      <TopBar />
+    <AppShell>
       <Outlet />
-    </div>
+    </AppShell>
   </DemoAdminTourProvider>
 );
 

@@ -42,7 +42,7 @@ export const DemoSessionBanner = () => {
 
   return (
     <>
-      <div className="border-b border-cyan-200 bg-cyan-50 px-4 py-2 text-sm text-brand-navy md:px-6" data-tour="demo-banner">
+      <div className="border-b bg-accent-row px-4 py-2 text-sm text-brand-navy md:px-6" data-tour="demo-banner">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2">
           <b>You are exploring a Splash Manager demo</b>
           <div className="flex flex-wrap items-center gap-3">

@@ -10,9 +10,23 @@ export interface StaffSession {
   platformAdmin?: boolean;
 }
 
+export interface SessionClub {
+  id: string;
+  name: string;
+  slug: string;
+}
+
+/** What every sign-in response returns. */
+export interface SignedInSession {
+  token: string;
+  staff: StaffSession;
+  club: SessionClub;
+}
+
 export interface AuthSession {
   token: string | null;
   staff: StaffSession | null;
+  club: SessionClub | null;
   demoTempPin: string | null;
 }
 
@@ -20,10 +34,11 @@ type AuthListener = (session: AuthSession) => void;
 
 let token: string | null = null;
 let staff: StaffSession | null = null;
+let club: SessionClub | null = null;
 let demoTempPin: string | null = null;
 const listeners = new Set<AuthListener>();
 
-const snapshot = (): AuthSession => ({ token, staff, demoTempPin });
+const snapshot = (): AuthSession => ({ token, staff, club, demoTempPin });
 
 const notify = (): void => {
   const session = snapshot();
@@ -33,15 +48,17 @@ const notify = (): void => {
 export const authStore = {
   getSession: snapshot,
   getToken: () => token,
-  setSession: (nextToken: string, nextStaff: StaffSession, options?: { demoTempPin?: string | null }): void => {
-    token = nextToken;
-    staff = nextStaff;
+  setSession: (session: SignedInSession, options?: { demoTempPin?: string | null }): void => {
+    token = session.token;
+    staff = session.staff;
+    club = session.club;
     demoTempPin = options?.demoTempPin ?? null;
     notify();
   },
   clear: (): void => {
     token = null;
     staff = null;
+    club = null;
     demoTempPin = null;
     notify();
   },

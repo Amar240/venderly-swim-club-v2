@@ -6,7 +6,6 @@ import { useAuth } from "../hooks/useAuth";
 import { cn } from "../lib/utils";
 import { Button } from "./ui/button";
 
-const LOGO_URL = "https://assets.cdn.filesafe.space/Bjt6c984XN3YKY5porzI/media/6980bb3566e7ca30baf9488c.png";
 const KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "", "0", "delete"];
 
 /** Listens for digits on the whole window, so render it only while its tab is open. */
@@ -84,8 +83,7 @@ export const PinSignIn = () => {
 
   return (
     <div className={cn("text-center", isShaking && "animate-pin-shake")}>
-      <img src={LOGO_URL} alt="Wedgewood Swim Club" className="mx-auto h-16 w-auto" />
-      <h1 className="mt-8 text-3xl font-bold tracking-tight text-brand-navy">Welcome to Wedgewood Pool</h1>
+      <h1 className="text-3xl font-bold tracking-tight text-brand-navy">Welcome to Splash Manager</h1>
       <p className="mt-2 text-slate-500">Enter your staff PIN to continue.</p>
 
       <div className="mt-8 flex justify-center gap-3" aria-label="PIN entry progress">

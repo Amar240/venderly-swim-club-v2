@@ -51,6 +51,8 @@ describe("Email sign-in (integration)", () => {
   const wrongCode = (code: string) => (code === "000000" ? "111111" : "000000");
   const verify = (code: string) => post("/email/verify", { email, code });
 
+  const expectedClub = () => ({ id: clubId, name: "Test Club", slug: "test-club" });
+
   const seedPlatformAdmin = async () => {
     const staff = await seedStaff({ clubId, email, role: "ADMIN" });
     await prisma.staff.update({ where: { id: staff.id }, data: { isPlatformAdmin: true } });
@@ -106,6 +108,7 @@ describe("Email sign-in (integration)", () => {
 
     expect(response.status).toBe(200);
     expect(response.body.data.staff).toMatchObject({ email, clubId, role: "ADMIN" });
+    expect(response.body.data.club).toEqual(expectedClub());
     expect(jwt.decode(response.body.data.token)).toMatchObject({ amr: "email_code" });
     expect(jwt.decode(response.body.data.token)).not.toHaveProperty("platformAdmin");
     expect((await get("/admin/staff", response.body.data.token)).status).toBe(200);
@@ -208,6 +211,7 @@ describe("Email sign-in (integration)", () => {
     const created = await post("/password/setup", { setupToken: data.setupToken, newPassword: PASSWORD });
     expect(created.status).toBe(200);
     expect(created.body.data.staff.platformAdmin).toBe(true);
+    expect(created.body.data.club).toEqual(expectedClub());
     expect(JSON.stringify(created.body)).not.toContain("asswordHash");
     expect((await get("/platform/clubs", created.body.data.token)).status).toBe(200);
 
@@ -227,6 +231,7 @@ describe("Email sign-in (integration)", () => {
 
     const right = await post("/password/verify", { challengeToken: data.challengeToken, password: PASSWORD });
     expect(right.status).toBe(200);
+    expect(right.body.data.club).toEqual(expectedClub());
     expect(jwt.decode(right.body.data.token)).toMatchObject({ platformAdmin: true, amr: "password+email_code" });
     expect((await get("/platform/clubs", right.body.data.token)).status).toBe(200);
 

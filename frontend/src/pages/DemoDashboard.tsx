@@ -149,7 +149,7 @@ export const DemoDashboard = () => {
       setDemoCapability(capability);
       const session = await postDemoAdminSession(clubId, capability.prospectId);
       queryClient.clear();
-      authStore.setSession(session.token, session.staff, { demoTempPin: session.tempPin });
+      authStore.setSession(session, { demoTempPin: session.tempPin });
       trackDemoTourEvent({ clubId, tour: "public", event: "full_admin_opened" });
       navigate("/dashboard");
     } catch (error) {
