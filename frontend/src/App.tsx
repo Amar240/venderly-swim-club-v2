@@ -5,12 +5,14 @@ import { BrowserRouter, Navigate, Outlet, Route, Routes } from "react-router-dom
 import { Toaster } from "sonner";
 import { AppShell } from "./components/AppShell";
 import { DemoAdminTourProvider } from "./components/DemoAdminTour";
+import { PlatformShell } from "./components/PlatformShell";
 import { Card, CardContent } from "./components/ui/card";
 import { Skeleton } from "./components/ui/skeleton";
 import { AuthProvider, useAuth } from "./hooks/useAuth";
 import { UiPrefsProvider } from "./hooks/useUiPrefs";
 import { queryClient } from "./lib/queryClient";
 import { getDemoCapability } from "./lib/demoSession";
+import { getHomePath, getRoleRedirect } from "./lib/workspaces";
 import { AdminActivity } from "./pages/AdminActivity";
 import { AdminStaff } from "./pages/AdminStaff";
 import { AdminWebhooks } from "./pages/AdminWebhooks";
@@ -56,28 +58,27 @@ const ProtectedRoute = ({ children, adminOnly = false, platformOnly = false }: P
     return <Navigate to="/login" replace />;
   }
 
-  if (adminOnly && staff?.role !== "ADMIN") {
-    return <Navigate to="/dashboard" replace />;
-  }
-
-  if (platformOnly && !staff?.platformAdmin) {
-    return <Navigate to="/dashboard" replace />;
-  }
-
-  return <>{children}</>;
+  const redirect = getRoleRedirect(staff, { adminOnly, platformOnly });
+  return redirect ? <Navigate to={redirect} replace /> : <>{children}</>;
 };
 
 const RootRedirect = () => {
-  const { isAuthenticated } = useAuth();
-  return <Navigate to={isAuthenticated ? "/dashboard" : "/login"} replace />;
+  const { isAuthenticated, staff } = useAuth();
+  return <Navigate to={isAuthenticated ? getHomePath(staff) : "/login"} replace />;
 };
 
-const StaffLayout = () => (
+const ClubLayout = () => (
   <DemoAdminTourProvider>
     <AppShell>
       <Outlet />
     </AppShell>
   </DemoAdminTourProvider>
+);
+
+const PlatformLayout = () => (
+  <PlatformShell>
+    <Outlet />
+  </PlatformShell>
 );
 
 const AdminRootRedirect = () => {
@@ -128,7 +129,7 @@ function App() {
                 <Route
                   element={
                     <ProtectedRoute>
-                      <StaffLayout />
+                      <ClubLayout />
                     </ProtectedRoute>
                   }
                 >
@@ -170,14 +171,15 @@ function App() {
                       </ProtectedRoute>
                     }
                   />
-                  <Route
-                    path="/platform/clubs"
-                    element={
-                      <ProtectedRoute platformOnly>
-                        <PlatformClubs />
-                      </ProtectedRoute>
-                    }
-                  />
+                </Route>
+                <Route
+                  element={
+                    <ProtectedRoute platformOnly>
+                      <PlatformLayout />
+                    </ProtectedRoute>
+                  }
+                >
+                  <Route path="/platform/clubs" element={<PlatformClubs />} />
                 </Route>
                 <Route path="*" element={<RootRedirect />} />
               </Routes>

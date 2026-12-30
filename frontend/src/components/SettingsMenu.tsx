@@ -1,11 +1,13 @@
 import { useState, type ReactNode } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { LogOut, Volume2, Waves } from "lucide-react";
-import { useLogout } from "../hooks/useAuth";
+import { ArrowRightLeft, Volume2, Waves } from "lucide-react";
+import { Link } from "react-router-dom";
 import { useUiPrefs } from "../hooks/useUiPrefs";
 import { postUpdateCapacity, type DashboardSummary } from "../lib/api";
 import { cn } from "../lib/utils";
+import { PLATFORM_HOME } from "../lib/workspaces";
+import { AccountMenu } from "./AccountMenu";
 import { Button } from "./ui/button";
 import {
   Dialog,
@@ -15,24 +17,16 @@ import {
   DialogHeader,
   DialogTitle
 } from "./ui/dialog";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger
-} from "./ui/dropdown-menu";
+import { DropdownMenuItem, DropdownMenuSeparator } from "./ui/dropdown-menu";
 import { Input } from "./ui/input";
 import { Label } from "./ui/label";
 import { useAuth } from "../hooks/useAuth";
 
-/** The settings menu. `children` is the one button that opens it. */
+/** The club dashboard's settings menu. `children` is the one button that opens it. */
 export const SettingsMenu = ({ children }: { children: ReactNode }) => {
-  const logout = useLogout();
   const { staff } = useAuth();
   const { soundEnabled, toggleSound } = useUiPrefs();
   const [capacityDialogOpen, setCapacityDialogOpen] = useState(false);
-  const [signOutDialogOpen, setSignOutDialogOpen] = useState(false);
   const [capacityInput, setCapacityInput] = useState("");
   const queryClient = useQueryClient();
   const capacityMutation = useMutation({
@@ -65,56 +59,43 @@ export const SettingsMenu = ({ children }: { children: ReactNode }) => {
 
   return (
     <>
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>{children}</DropdownMenuTrigger>
-        <DropdownMenuContent side="top" align="start" className="w-56">
-          <ToggleRow icon={Volume2} label="Sound" checked={soundEnabled} onToggle={toggleSound} />
-          {!staff?.demoAdmin ? (
-            <>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem
-                onSelect={(event) => {
-                  event.preventDefault();
-                  openCapacityDialog();
-                }}
-                className="min-h-11"
-              >
-                <Waves className="h-4 w-4" />
-                Pool capacity
-              </DropdownMenuItem>
-            </>
-          ) : null}
-          <DropdownMenuSeparator />
-          <DropdownMenuItem
-            onSelect={(event) => {
-              event.preventDefault();
-              setSignOutDialogOpen(true);
-            }}
-            className="min-h-11 text-brand-danger focus:text-brand-danger"
-          >
-            <LogOut className="h-4 w-4" />
-            Sign out
-          </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
-
-      <Dialog open={signOutDialogOpen} onOpenChange={setSignOutDialogOpen}>
-        <DialogContent className="sm:max-w-sm">
-          <DialogHeader>
-            <DialogTitle>Sign out of the dashboard?</DialogTitle>
-            <DialogDescription>You will need a staff PIN to sign back in.</DialogDescription>
-          </DialogHeader>
-          <DialogFooter className="gap-2 sm:gap-2">
-            <Button variant="outline" onClick={() => setSignOutDialogOpen(false)}>
-              Cancel
-            </Button>
-            <Button onClick={logout} className="bg-brand-danger text-white hover:bg-brand-danger/90">
-              <LogOut className="h-4 w-4" />
-              Sign out
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <AccountMenu
+        trigger={children}
+        signOutTitle="Sign out of the dashboard?"
+        signOutHint={
+          staff?.platformAdmin
+            ? "You will need an email code and your password to sign back in."
+            : "You will need a staff PIN to sign back in."
+        }
+      >
+        {staff?.platformAdmin ? (
+          <>
+            <DropdownMenuItem asChild className="min-h-11">
+              <Link to={PLATFORM_HOME}>
+                <ArrowRightLeft className="h-4 w-4" aria-hidden="true" />
+                Venderly admin
+              </Link>
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+          </>
+        ) : null}
+        <ToggleRow icon={Volume2} label="Sound" checked={soundEnabled} onToggle={toggleSound} />
+        {!staff?.demoAdmin ? (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem
+              onSelect={(event) => {
+                event.preventDefault();
+                openCapacityDialog();
+              }}
+              className="min-h-11"
+            >
+              <Waves className="h-4 w-4" />
+              Pool capacity
+            </DropdownMenuItem>
+          </>
+        ) : null}
+      </AccountMenu>
 
       <Dialog open={capacityDialogOpen} onOpenChange={setCapacityDialogOpen}>
         <DialogContent>

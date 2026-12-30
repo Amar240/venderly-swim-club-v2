@@ -1,0 +1,61 @@
+import type { StaffSession } from "./auth";
+
+export type NavItem = { label: string; to: string; count?: { value: number; unit: string } };
+export type NavGroup = { label: string; items: NavItem[] };
+
+export const CLUB_HOME = "/dashboard";
+export const PLATFORM_HOME = "/platform/clubs";
+
+type Role = Pick<StaffSession, "role" | "demoAdmin" | "platformAdmin">;
+
+export const getHomePath = (staff: Role | null): string => (staff?.platformAdmin ? PLATFORM_HOME : CLUB_HOME);
+
+/** Where to send someone who may not open a page, or null when they may. The server checks every request too. */
+export const getRoleRedirect = (
+  staff: Role | null,
+  { adminOnly = false, platformOnly = false }: { adminOnly?: boolean; platformOnly?: boolean }
+): string | null => {
+  if (adminOnly && staff?.role !== "ADMIN") return CLUB_HOME;
+  if (platformOnly && !staff?.platformAdmin) return CLUB_HOME;
+  return null;
+};
+
+export const getRoleLabel = (staff: Role): string => {
+  if (staff.platformAdmin) return "Venderly admin";
+  return staff.role === "ADMIN" ? "Club admin" : "Staff";
+};
+
+const countOf = (value: number | undefined, unit: string) => (value === undefined ? undefined : { value, unit });
+
+/** The club dashboard's menu. Only pages that exist today, and never anything from the Venderly workspace. */
+export const getClubNavGroups = (staff: Role | null, householdCount?: number): NavGroup[] => {
+  const isAdmin = staff?.role === "ADMIN";
+  const isClubAdmin = isAdmin && !staff.demoAdmin;
+
+  const groups: NavGroup[] = [
+    {
+      label: "Pool",
+      items: [
+        { label: "Today", to: CLUB_HOME },
+        { label: "Members", to: "/members", count: countOf(householdCount, "households") }
+      ]
+    },
+    {
+      label: "Club",
+      items: [
+        ...(isAdmin ? [{ label: "Reports", to: "/reports" }] : []),
+        ...(isClubAdmin ? [{ label: "Staff", to: "/admin/staff" }] : []),
+        ...(isAdmin ? [{ label: "Activity", to: "/admin/activity" }] : []),
+        ...(isClubAdmin ? [{ label: "Form submissions", to: "/admin/webhooks" }] : [])
+      ]
+    }
+  ];
+
+  return groups.filter((group) => group.items.length > 0);
+};
+
+/** The Venderly workspace's menu. Empty for everyone except Venderly staff. */
+export const getPlatformNavGroups = (staff: Role | null, clubCount?: number): NavGroup[] =>
+  staff?.platformAdmin
+    ? [{ label: "Manage", items: [{ label: "Clubs", to: PLATFORM_HOME, count: countOf(clubCount, "clubs") }] }]
+    : [];

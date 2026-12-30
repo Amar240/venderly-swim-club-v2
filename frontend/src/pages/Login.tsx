@@ -6,16 +6,17 @@ import { PinSignIn } from "../components/PinSignIn";
 import { Card, CardContent } from "../components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../components/ui/tabs";
 import { useAuth } from "../hooks/useAuth";
+import { getHomePath } from "../lib/workspaces";
 
 export const Login = () => {
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, staff } = useAuth();
   const navigate = useNavigate();
 
   useEffect(() => {
     if (isAuthenticated) {
-      navigate("/dashboard", { replace: true });
+      navigate(getHomePath(staff), { replace: true });
     }
-  }, [isAuthenticated, navigate]);
+  }, [isAuthenticated, navigate, staff]);
 
   return (
     <main className="relative flex min-h-screen items-center justify-center bg-brand-background px-4 pb-6 pt-20 sm:px-6">
