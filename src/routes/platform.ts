@@ -8,7 +8,8 @@ import {
   listRegistrationEvents,
   requireCustomerClub,
   resendAdminInvite,
-  setWebhookSecret
+  setWebhookSecret,
+  updateClub
 } from "../handlers/platform";
 import { jwtAuth } from "../middleware/jwtAuth";
 import { platformAuth } from "../middleware/platformAuth";
@@ -21,6 +22,7 @@ platformRouter.use(platformAuth);
 platformRouter.get("/clubs", listClubs);
 platformRouter.post("/clubs", createClub);
 platformRouter.use("/clubs/:id", requireCustomerClub);
+platformRouter.patch("/clubs/:id", updateClub);
 platformRouter.get("/clubs/:id/admins", listClubAdmins);
 platformRouter.post("/clubs/:id/admins", inviteClubAdmin);
 platformRouter.post("/clubs/:id/admins/:staffId/resend-invite", resendAdminInvite);

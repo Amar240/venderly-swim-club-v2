@@ -447,6 +447,7 @@ export interface InviteAdminInput {
 export interface CreateClubInput extends InviteAdminInput {
   name: string;
   slug: string;
+  ghlLocationId?: string;
 }
 
 export interface AdminInviteResult {
@@ -467,6 +468,18 @@ export const listClubs = async (): Promise<PlatformClub[]> => {
 export const createClub = async (input: CreateClubInput): Promise<CreateClubResult> => {
   const response = await api.post<{ data: CreateClubResult }>("/platform/clubs", input);
   return response.data.data;
+};
+
+/** Null removes the ID. */
+export const setGhlLocationId = async (
+  clubId: string,
+  ghlLocationId: string | null
+): Promise<Pick<PlatformClub, "id" | "ghlLocationId">> => {
+  const response = await api.patch<{ data: { club: Pick<PlatformClub, "id" | "ghlLocationId"> } }>(
+    `/platform/clubs/${clubId}`,
+    { ghlLocationId }
+  );
+  return response.data.data.club;
 };
 
 export interface NewWebhookSecret {

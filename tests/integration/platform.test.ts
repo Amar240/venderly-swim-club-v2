@@ -31,7 +31,7 @@ describe("Platform clubs API (integration)", () => {
   let platformToken: string;
   let clubAdminToken: string;
 
-  const call = async (method: "get" | "post", path: string, body?: object, token = platformToken) =>
+  const call = async (method: "get" | "post" | "patch", path: string, body?: object, token = platformToken) =>
     request(await getTestApp())
       [method](`/api/v1/platform${path}`)
       .set("Authorization", `Bearer ${token}`)
@@ -66,6 +66,7 @@ describe("Platform clubs API (integration)", () => {
   it.each([
     ["get", "/clubs"],
     ["post", "/clubs"],
+    ["patch", "/clubs/any"],
     ["get", "/clubs/any/admins"],
     ["post", "/clubs/any/admins"],
     ["post", "/clubs/any/admins/any/resend-invite"],
@@ -130,6 +131,7 @@ describe("Platform clubs API (integration)", () => {
     expect(list.body.data.clubs.map((club: { id: string }) => club.id)).toEqual([homeClubId]);
 
     const responses = [
+      await call("patch", `/clubs/${internal.id}`, { ghlLocationId: "new-location" }),
       await call("get", `/clubs/${internal.id}/admins`),
       await call("post", `/clubs/${internal.id}/admins`, { adminName: "Pat Lee", adminEmail: "pat@example.com" }),
       await call("post", `/clubs/${internal.id}/admins/${colleague.id}/resend-invite`),
@@ -357,6 +359,66 @@ describe("Platform clubs API (integration)", () => {
 
     expect(response.status).toBe(404);
     expect(await prisma.platformAuditLog.count()).toBe(0);
+  });
+
+  describe("GoHighLevel location ID", () => {
+    const savedId = async () =>
+      (await prisma.club.findUniqueOrThrow({ where: { id: homeClubId } })).ghlLocationId;
+
+    it("saves a new ID without its spaces, clears it with null, and records both changes", async () => {
+      const changed = await call("patch", `/clubs/${homeClubId}`, { ghlLocationId: "  new-location " });
+      expect(changed.status).toBe(200);
+      expect(changed.body).toEqual({
+        status: "ok",
+        data: { club: { id: homeClubId, ghlLocationId: "new-location" } }
+      });
+      expect(await savedId()).toBe("new-location");
+
+      const cleared = await call("patch", `/clubs/${homeClubId}`, { ghlLocationId: null });
+      expect(cleared.body.data.club.ghlLocationId).toBeNull();
+      expect(await savedId()).toBeNull();
+
+      const row = { actorStaffId: platformAdminId, action: "club.ghl_location.set", targetId: homeClubId };
+      expect(await prisma.platformAuditLog.findMany({ orderBy: { createdAt: "asc" } })).toEqual([
+        expect.objectContaining({
+          ...row,
+          metadata: { slug: "test-club", before: "test-location-1", after: "new-location" }
+        }),
+        expect.objectContaining({ ...row, metadata: { slug: "test-club", before: "new-location", after: null } })
+      ]);
+    });
+
+    it("lets several clubs have no ID", async () => {
+      await prisma.club.create({ data: { name: "Other", slug: "other" } });
+
+      expect((await call("patch", `/clubs/${homeClubId}`, { ghlLocationId: null })).status).toBe(200);
+    });
+
+    it("refuses an ID another club uses, in readable words, and records nothing", async () => {
+      await prisma.club.create({ data: { name: "Other", slug: "other", ghlLocationId: "taken" } });
+
+      const response = await call("patch", `/clubs/${homeClubId}`, { ghlLocationId: "taken" });
+
+      expect(response.status).toBe(409);
+      expect(response.body.error).toMatchObject({
+        code: "GHL_LOCATION_TAKEN",
+        message: "Another club already uses this GHL location ID. Check the ID and try again."
+      });
+      expect(await savedId()).toBe("test-location-1");
+      expect(await prisma.platformAuditLog.count()).toBe(0);
+    });
+
+    it.each([{}, { ghlLocationId: "  " }, { ghlLocationId: 5 }])("refuses %j and keeps the saved ID", async (body) => {
+      expect((await call("patch", `/clubs/${homeClubId}`, body)).status).toBe(400);
+      expect(await savedId()).toBe("test-location-1");
+    });
+
+    it("answers 404 for an unknown club", async () => {
+      const response = await call("patch", "/clubs/nope", { ghlLocationId: "new-location" });
+
+      expect(response.status).toBe(404);
+      expect(response.body.error.code).toBe("CLUB_NOT_FOUND");
+    });
   });
 
   describe("registration events", () => {

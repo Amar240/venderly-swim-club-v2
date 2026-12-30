@@ -60,6 +60,7 @@ describe("create club form", () => {
   it("puts each conflict beside the field that caused it", () => {
     expect(getFieldConflict("CLUB_SLUG_TAKEN")?.field).toBe("slug");
     expect(getFieldConflict("STAFF_EMAIL_TAKEN")?.field).toBe("adminEmail");
+    expect(getFieldConflict("GHL_LOCATION_TAKEN")?.field).toBe("ghlLocationId");
     expect(getFieldConflict("INTERNAL_SERVER_ERROR")).toBeNull();
     expect(getFieldConflict(undefined)).toBeNull();
   });

@@ -31,7 +31,7 @@ export const CreateClubDialog = ({ onClose, onCreated, returnFocus }: CreateClub
     resolver: zodResolver(createClubSchema),
     mode: "onBlur",
     reValidateMode: "onBlur",
-    defaultValues: { name: "", slug: "", adminName: "", adminEmail: "" }
+    defaultValues: { name: "", slug: "", ghlLocationId: "", adminName: "", adminEmail: "" }
   });
   const { errors } = form.formState;
 
@@ -94,7 +94,7 @@ export const CreateClubDialog = ({ onClose, onCreated, returnFocus }: CreateClub
         className="mt-5 space-y-2"
         onSubmit={form.handleSubmit((values) => {
           setConflict(null);
-          mutation.mutate(values);
+          mutation.mutate({ ...values, ghlLocationId: values.ghlLocationId || undefined });
         })}
       >
         <Field {...fieldProps("name", suggestSlugFromName)} label="Club name" autoComplete="off" />
@@ -105,6 +105,15 @@ export const CreateClubDialog = ({ onClose, onCreated, returnFocus }: CreateClub
           })}
           label="Slug"
           hint="A short, unique ID for the club. We suggest one from the name, and you can change it."
+          autoComplete="off"
+          autoCapitalize="none"
+          spellCheck={false}
+        />
+        <Field
+          {...fieldProps("ghlLocationId")}
+          label="GoHighLevel location ID"
+          hint="Found in the sub-account's settings in GoHighLevel. You can add it later."
+          required={false}
           autoComplete="off"
           autoCapitalize="none"
           spellCheck={false}

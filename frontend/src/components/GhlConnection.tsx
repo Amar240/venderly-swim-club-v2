@@ -5,6 +5,7 @@ import type { PlatformClub } from "../lib/api";
 import { describePlatformError } from "../lib/apiErrors";
 import { formatDay } from "../lib/formatDay";
 import { CopyField } from "./CopyField";
+import { GhlLocationId } from "./GhlLocationId";
 import { Alert, AlertDescription } from "./ui/alert";
 import { Button } from "./ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "./ui/dialog";
@@ -25,21 +26,15 @@ export const GhlConnection = ({ club }: { club: PlatformClub }) => {
         GoHighLevel connection
       </h3>
 
+      <div className="mt-2">
+        <GhlLocationId club={club} />
+      </div>
       <dl className="mt-1 text-sm">
-        <div className="flex justify-between gap-3 py-2">
-          <dt className="shrink-0 text-muted-foreground">Location ID</dt>
-          <dd className="min-w-0 break-all text-right">{club.ghlLocationId ?? "Not set"}</dd>
-        </div>
         <div className="flex justify-between gap-3 py-2">
           <dt className="text-muted-foreground">Webhook secret</dt>
           <dd className="text-right">{club.webhookSecretSetAt ? `Set ${formatDay(club.webhookSecretSetAt)}` : "Not set"}</dd>
         </div>
       </dl>
-      {club.ghlLocationId ? null : (
-        <p className="pb-2 text-support text-muted-foreground">
-          Registrations cannot reach this club until it has a location ID.
-        </p>
-      )}
 
       <div className="mt-2 space-y-4">
         <CopyField

@@ -8,7 +8,9 @@ import {
   listClubAdmins,
   listClubs,
   listRegistrationEvents,
-  resendAdminInvite
+  type PlatformClub,
+  resendAdminInvite,
+  setGhlLocationId
 } from "../lib/api";
 import { describePlatformError } from "../lib/apiErrors";
 
@@ -38,6 +40,19 @@ export const useRegistrationEvent = (clubId: string, eventId: string) =>
     gcTime: 0, // Forget the family's details as soon as the dialog closes.
     retry: false
   });
+
+export const useSetGhlLocationId = (clubId: string) => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (ghlLocationId: string | null) => setGhlLocationId(clubId, ghlLocationId),
+    onSuccess: (saved) => {
+      queryClient.setQueryData<PlatformClub[]>(PLATFORM_CLUBS_KEY, (clubs) =>
+        clubs?.map((club) => (club.id === saved.id ? { ...club, ...saved } : club))
+      );
+      toast.success(saved.ghlLocationId ? "Location ID saved." : "Location ID removed.");
+    }
+  });
+};
 
 export const useCreateWebhookSecret = (clubId: string) => {
   const queryClient = useQueryClient();

@@ -22,7 +22,8 @@ export const createClubSchema = inviteAdminSchema.extend({
     .trim()
     .min(3, "Enter a slug with at least 3 characters.")
     .max(SLUG_MAX_LENGTH, `Shorten the slug to ${SLUG_MAX_LENGTH} characters or fewer.`)
-    .regex(/^[a-z0-9-]+$/, "Use only lowercase letters, numbers and hyphens.")
+    .regex(/^[a-z0-9-]+$/, "Use only lowercase letters, numbers and hyphens."),
+  ghlLocationId: z.string().trim().optional()
 });
 
 export type InviteAdminValues = z.infer<typeof inviteAdminSchema>;
@@ -38,7 +39,7 @@ export const suggestSlug = (clubName: string): string =>
     .slice(0, SLUG_MAX_LENGTH)
     .replace(/^-+|-+$/g, "");
 
-type FieldConflict = { field: "slug" | "adminEmail"; message: string };
+type FieldConflict = { field: "slug" | "adminEmail" | "ghlLocationId"; message: string };
 
 /** Finds the field a 409 answer is about, so the message can sit beside it. */
 export const getFieldConflict = (errorCode: string | undefined): FieldConflict | null => {
@@ -47,6 +48,9 @@ export const getFieldConflict = (errorCode: string | undefined): FieldConflict |
   }
   if (errorCode === "STAFF_EMAIL_TAKEN") {
     return { field: "adminEmail", message: "This email already belongs to a staff member. Use a different one." };
+  }
+  if (errorCode === "GHL_LOCATION_TAKEN") {
+    return { field: "ghlLocationId", message: "Another club already uses this location ID. Check it and try again." };
   }
   return null;
 };

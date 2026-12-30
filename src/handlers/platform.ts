@@ -28,6 +28,8 @@ export const inviteAdminSchema = z.object({
   adminEmail: z.string().trim().toLowerCase().email("Enter a valid admin email address")
 });
 
+const ghlLocationIdSchema = z.string().trim().min(1, "GHL location ID cannot be blank");
+
 export const createClubSchema = inviteAdminSchema.extend({
   name: nameSchema("Club name"),
   slug: z
@@ -35,7 +37,7 @@ export const createClubSchema = inviteAdminSchema.extend({
     .min(3, "Slug must be at least 3 characters")
     .max(50, "Slug must be at most 50 characters")
     .regex(/^[a-z0-9-]+$/, "Slug can only use lowercase letters, digits and hyphens"),
-  ghlLocationId: z.string().trim().min(1, "GHL location ID cannot be blank").optional(),
+  ghlLocationId: ghlLocationIdSchema.optional(),
   maxCapacity: z
     .number()
     .int("Capacity must be a whole number")
@@ -43,6 +45,8 @@ export const createClubSchema = inviteAdminSchema.extend({
     .max(5000, "Capacity must be at most 5000")
     .optional()
 });
+
+const updateClubSchema = z.object({ ghlLocationId: ghlLocationIdSchema.nullable() });
 
 const clubParamsSchema = z.object({ id: z.string().min(1) });
 const clubAdminParamsSchema = clubParamsSchema.extend({ staffId: z.string().min(1) });
@@ -219,6 +223,42 @@ export const createClub: RequestHandler = async (req, res, next) => {
     });
 
     res.status(201).json({ status: "ok", data: { club, admin, inviteSent } });
+  } catch (error) {
+    next(toConflictError(error));
+  }
+};
+
+/** Sets, changes or clears the GoHighLevel location a club's webhooks are matched by. */
+export const updateClub: RequestHandler = async (req, res, next) => {
+  try {
+    const actorStaffId = (res as StaffResponse).locals.staff.id;
+    const { id: clubId } = clubParamsSchema.parse(req.params);
+    const { ghlLocationId } = updateClubSchema.parse(req.body);
+
+    const club = await prisma.$transaction(async (tx) => {
+      // One change at a time, so the audit row always names the ID that was really replaced.
+      await tx.$queryRaw`SELECT id FROM clubs WHERE id = ${clubId} FOR UPDATE`;
+      const before = await tx.club.findUnique({ where: { id: clubId }, select: { slug: true, ghlLocationId: true } });
+      if (!before) throw new HttpError(404, "CLUB_NOT_FOUND", "Club was not found");
+
+      const club = await tx.club.update({
+        where: { id: clubId },
+        data: { ghlLocationId },
+        select: { id: true, ghlLocationId: true }
+      });
+      await tx.platformAuditLog.create({
+        data: {
+          actorStaffId,
+          action: "club.ghl_location.set",
+          targetType: "club",
+          targetId: clubId,
+          metadata: { slug: before.slug, before: before.ghlLocationId, after: ghlLocationId }
+        }
+      });
+      return club;
+    });
+
+    res.json({ status: "ok", data: { club } });
   } catch (error) {
     next(toConflictError(error));
   }
