@@ -19,9 +19,9 @@ each step stands. Detailed prompts live in the `STEP*` files beside this one.
 | # | Step | Status | Depends on |
 |---|------|--------|------------|
 | 1 | Venderly admin workspace | Done, committed locally, not pushed | — |
-| 2 | Security fixes | Done, committed locally, not pushed | 1 |
-| 3 | Sandbox deploy | Not started | 2 |
-| 4 | Connect Graylyn: registration intake and pricing | 4.1 and 4.2 built; 4.3 and 4.4 wait for the sandbox | 3 |
+| 2 | Security fixes | Done, deployed to the sandbox | 1 |
+| 3 | Sandbox deploy | Done 2026-12-30 | 2 |
+| 4 | Connect Graylyn: registration intake and pricing | 4.1, 4.2 and the capture done; next 4.2b, 4.3, 4.3b, 4.4; 4.5 needs a payment capture | 3 |
 | 5 | Restyle the club dashboard in A2 | Not started | 3 |
 | 6 | Installments | Blocked on test A | 4 |
 | 7 | Gate: paired tablet, Poolside mode, QR pass, guest passes | Not started | 4 |
@@ -67,11 +67,21 @@ Checklist: `STEP3_SANDBOX_DEPLOY.md`.
 Goal: a family submits Graylyn's 2027 form in test mode and the household appears in the sandbox
 with the right price check. Prompts: `STEP4_GRAYLYN_INTAKE_PROMPTS.md`.
 
-- 4.1 Each club gets its own webhook secret.
-- 4.2 Pricing settings (adult, child, age cut-off, family size, babysitter, guest passes).
-- 4.3 Registration intake: receive the form, rebuild the member list, recompute the price,
-  save, and flag any mismatch.
+- 4.1 Each club gets its own webhook secret. Done.
+- 4.2 Pricing settings. Done, in an adult and child model that the real form does not use.
+- Capture of a real test registration through the Memberships page. Done 2026-12-30; the
+  scrubbed sample is `docs/integration/samples/registration-2027-pay-in-full.sample.json`.
+- 4.2b Pricing settings follow the form: first member, each additional member, a bond by
+  membership type, babysitter, part owner now.
+- 4.3 Registration intake: read the delivery, rebuild the member list, recompute the price,
+  save the household as inactive and awaiting payment, and flag anything that does not add up.
+- 4.3b A Venderly admin can process a stored registration again.
 - 4.4 "Needs review" list for club admins.
+- 4.5 Confirm the payment and make the membership active. Needs a capture of GoHighLevel's
+  Payment Received trigger first.
+
+Open on 2026-12-30: the club has not confirmed the form's prices; the form's payment plans
+charge only the first payment (later payments are Step 6); the form was still being edited.
 
 ## Step 5 — Restyle the club dashboard in A2
 

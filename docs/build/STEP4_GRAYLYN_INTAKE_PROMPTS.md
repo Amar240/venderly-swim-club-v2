@@ -4,10 +4,11 @@ Goal: a family submits Graylyn's 2027 form in test mode, and the household appea
 with the price checked. Read `docs/integration/GHL_STRIPE_INTEGRATION.md` first; it explains how
 the form works and why the price must be recomputed.
 
-Run in order: 4.1, 4.2, then the capture steps, then 4.3, then 4.4. One prompt per Claude Code
-turn. After each: read the diff, run the tests, commit by hand.
+Run in order: 4.1 (done), 4.2 (done), the capture (done), then 4.2b, 4.3, 4.3b, 4.4. Piece 4.5
+waits for one more capture. One prompt per Claude Code turn. After each: read the diff, run the
+tests, commit by hand.
 
-Three facts about the code that shape these prompts:
+Three facts about the code as it was before 4.1, which shaped 4.1 and 4.2:
 
 - The sandbox runs with `APP_MODE=pilot`, and in pilot mode `/webhooks` is not mounted at all
   (`src/routes/index.ts`). The new registration route has to be mounted in pilot mode too.
@@ -17,11 +18,10 @@ Three facts about the code that shape these prompts:
   form. Graylyn's form sends different fields, so it gets its own route. The Wedgewood routes are
   not changed.
 
-4.1 can be built before the Step 3 deploy, so one deploy carries Step 2 and 4.1 together.
 
 ---
 
-## Prompt 4.1 — A webhook secret per club, and a route that receives registrations
+## Prompt 4.1 — A webhook secret per club, and a route that receives registrations (done)
 
 ```
 Read CLAUDE.md, docs/build/ROADMAP.md and docs/integration/GHL_STRIPE_INTEGRATION.md first.
@@ -75,7 +75,7 @@ second call replaces the first). Run lint, typecheck, unit and integration tests
 Tell me if any middleware order makes this impossible as written, before working around it.
 ```
 
-## Prompt 4.2 — Pricing settings
+## Prompt 4.2 — Pricing settings (done; reshaped by 4.2b)
 
 ```
 Read CLAUDE.md, docs/design/DESIGN_SYSTEM.md and docs/design/reference/pricing.html first.
@@ -117,98 +117,282 @@ Integration tests: staff role refused, another club's settings never returned, c
 written, validation errors readable. Run lint, typecheck, unit and integration tests.
 ```
 
-## Capture a real registration (by hand, after 4.1 is deployed to the sandbox)
+## Capture a real registration — done 2026-12-30
 
-The intake in 4.3 must be built from what GoHighLevel really sends, not from a guess.
+A test family was submitted through the Memberships page in Stripe test mode and reached the
+sandbox. The scrubbed delivery is `docs/integration/samples/registration-2027-pay-in-full.sample.json`,
+and `docs/integration/GHL_STRIPE_INTEGRATION.md` explains every part of it. Two things the
+capture changed:
 
-1. In the Venderly workspace on the sandbox, create the club "Graylyn Crest Swim Club (test)"
-   with GoHighLevel location id `xEQAAncqyDgPvGDBuBWh`, and create its webhook secret.
-2. In Graylyn's sub-account create a NEW workflow, "2027 registrations to sandbox (test)".
-   Do not reuse or publish the draft "New Memberships Info to AWSV2".
-   - Trigger: Form Submitted, form is "Swim Club Memberships-2027 - TESTING ONLY".
-   - Action: Webhook, POST to the sandbox address shown in the club panel, with the header
-     `X-Webhook-Secret` set to the club's secret.
-   - Publish it.
-3. Submit the TESTING ONLY form with an invented family (two adults, two children) and Stripe's
-   test card. Use a made-up name and an email address you own.
-4. Read the stored event from `webhook_events` in `swimclub_sandbox`.
-5. Save it as `tests/fixtures/graylyn-registration.json`. It holds only the invented family, but
-   check that no real address or phone number slipped in.
-6. Repeat once with a single adult, and save `tests/fixtures/graylyn-registration-single.json`.
+- Graylyn's form prices by first member, additional members and a bond, not by adult and child.
+  Prompt 4.2b brings Pricing settings in line.
+- The delivery holds no proof of payment and no id for the submission. Prompt 4.3 therefore
+  never marks anything as paid; payment confirmation is piece 4.5.
 
-Steps 2 and 3 create a workflow and test records in Graylyn's account, so they need a go-ahead.
+---
 
-## Prompt 4.3 — Turn a registration into a household (do not start until the fixtures exist)
+## Prompt 4.2b — Pricing settings follow the form
+
+```
+Read CLAUDE.md, docs/design/DESIGN_SYSTEM.md and, in docs/integration/GHL_STRIPE_INTEGRATION.md,
+the sections "How the 2027 membership form sets the price" and "What a registration looks like
+when it arrives".
+
+Step 4, piece 2b. Pricing settings were built for a price per adult and a price per child.
+Graylyn's real form prices differently: a price for the first member, a smaller price for each
+additional member, a bond amount that depends on the membership type, and extras. Change the
+settings, the pricing function and the Pricing page to that model. Nothing else reads these
+prices yet; registration intake uses them in piece 3.
+
+Before writing code, list every file that reads adultPriceCents, childPriceCents or maxMembers
+from ClubSettings, or that calls priceMembership.
+
+Database, one migration named rework_club_pricing. It touches club_settings only.
+- Add: firstMemberCents Int, additionalMemberCents Int, maxAdults Int, maxChildren Int,
+  ownerNowCents Int, adultAsChildFeeCents Int, membershipTypes Json.
+- Fill existing rows so the new columns can be required: firstMemberCents from
+  adult_price_cents, additionalMemberCents from child_price_cents, maxAdults 2, maxChildren
+  greatest(max_members - 2, 0), ownerNowCents 0, adultAsChildFeeCents 0, membershipTypes '[]'.
+  Leave no database default behind on the new columns.
+- Make adult_price_cents, child_price_cents and max_members nullable and stop reading and
+  writing them. Do NOT drop them in this piece: the old code is still running while a deploy
+  applies the migration. Keep them in schema.prisma as optional fields with a comment saying
+  they are unused and will be dropped in a later migration.
+- club_settings_changes rows are history. Leave the old ones as they are.
+Show me the migration SQL before you apply it.
+
+Membership types. membershipTypes is a list of { name, bondCents, trial }:
+- name: 1 to 80 characters after trimming. Names are unique in the list when compared with
+  surrounding spaces removed, runs of spaces collapsed and case ignored. Use that same
+  comparison everywhere a type is looked up by name, from one shared function.
+- bondCents: whole cents, 0 to 1,000,000. trial: boolean.
+- Saving needs 1 to 8 types. A row with an empty list (the filled-in old rows) means pricing is
+  not finished. Export isPricingComplete(settings) and use it wherever "has pricing" is asked.
+
+Pricing function, src/lib/pricing.ts, still pure, with the frontend copy kept in step by the
+existing parity test:
+priceMembership(rules, { typeName, adults, children, babysitters, ownerNow }) returns
+{ totalCents, lines } or { problem }.
+- total = firstMemberCents + additionalMemberCents x (adults + children - 1) + the type's
+  bondCents + babysitterPriceCents x babysitters + ownerNowCents when ownerNow is true.
+- lines is the breakdown in that order, each { key, cents }, with keys first_member,
+  additional_members, bond, babysitter, owner_now. Leave out a line whose part does not apply.
+- Problems: unknown_type, no_adult (adults below 1), too_many_adults, too_many_children,
+  too_many_babysitters, owner_now_not_allowed (ownerNow with a type that is not trial).
+- Counts must be whole numbers, 0 or more; anything else throws RangeError, as today.
+- adultAsChildFeeCents is stored and shown but never added by this function.
+- Ages are no longer an input. childMaxAge stays in the settings for intake's age check.
+
+API. Same two routes, same rules about role, club id from the token, modes and demo sessions.
+New zod schema: the cents fields 0 to 1,000,000; maxAdults 1 to 6; maxChildren 0 to 12;
+childMaxAge 0 to 25; babysitterLimit 0 to 5; seasonYear as today; membershipTypes as above.
+A body in the old shape gets readable validation errors, not a 500.
+
+Frontend, the Pricing page under Settings. Group the fields:
+- Season.
+- Membership price: first member, each additional member.
+- Household: most adults (including the person signing up), most children, oldest child age.
+- Membership types: one row per type with name, bond amount and a "Trial year" checkbox; add
+  and remove rows; at least one. Helper text: "Use the same names as your sign-up form.
+  Registrations are matched to a type by name."
+- Extras: part owner now, babysitter price, babysitters per household, fee for an adult listed
+  as a child (helper text: "Shown to families. Not added to the total.").
+- Guest passes: adult, child.
+The worked example lets the admin pick a type, adults, children, a babysitter and, for a trial
+type, part owner now, and shows the same lines and total as the server function. A club whose
+types list is empty sees the form with a clear note that a membership type is needed before
+registrations can be priced. Keep the unsaved-changes guard and the save confirmation.
+
+Tests.
+Unit, with Graylyn's numbers (first 61200, additional 3000, bonds 10000/10000/10000/0,
+babysitter 10000, owner now 10000, 2 adults, 6 children):
+- trial year, 2 adults, 2 children, 1 babysitter = 90200 (this is the sample registration)
+- bond paid in full, 1 adult, no children = 61200
+- trial year with part owner now adds 10000; the same on a non-trial type is a problem
+- each problem, and a type name that differs only by case and spaces still matches
+Integration: old-shape body refused with readable errors; type list rules (empty, nine,
+duplicate names by case); change row written with before and after; another club's settings
+never returned; staff role refused.
+Run lint, typecheck, unit and integration tests.
+```
+
+## Prompt 4.3 — Turn a registration into a household (after 4.2b is committed)
 
 ```
 Read CLAUDE.md and docs/integration/GHL_STRIPE_INTEGRATION.md first, then
-tests/fixtures/graylyn-registration.json and graylyn-registration-single.json.
+docs/integration/samples/registration-2027-pay-in-full.sample.json. The sample is a real
+delivery with the personal details replaced. Build from it. Do not guess a field name that is
+not in it.
 
-Step 4, piece 3 of 4. Before writing code, tell me which fields in the fixture hold: the contact
-id, name, email, phone, address, the hidden fields "Membership Members", "Adult Count",
-"Child Count" and "Calculated Total", the emergency contact, the medical notes, the amount paid,
-and any order or transaction id. If the amount paid or an order id is not in the payload, stop
-and tell me. Do not guess a field name.
+Step 4, piece 3. A stored registration becomes a membership with its people. The delivery holds
+no proof of payment and no id for the submission, so this piece never marks anything as paid and
+never makes a membership active. Payment confirmation is a later piece.
 
-Member list, src/lib/registrationMembers.ts, pure and unit tested:
-- If "Membership Members JSON" is present and valid, use it.
-- Otherwise read "Membership Members": one line per person, shaped like
-  "1. Name, age 34, adult (primary/payer), 3025550100". Read each line from the right, so a comma
-  inside a name still works. The phone is optional.
-- A line that cannot be read makes the whole registration need review. Never drop a person.
-- The words adult and child, and the three count and total fields, are kept only to compare.
-  Ages decide the price.
+Before writing code, tell me:
+1. Where src/handlers/signup.ts puts each thing it saves: the relationship values it uses, how
+   it splits names, where special accommodations go. Graylyn's people should be stored the same
+   way wherever that fits.
+2. Every place that reads Membership.paymentStatus or Membership.status, and what the Members
+   page and check-in do today with a membership whose status is INACTIVE. Do not change
+   check-in or the Members page in this piece.
+3. Person has a unique index on (clubId, ghlContactId). Tell me what that means for the same
+   family signing up again next season. Do not solve it here.
 
-Handler for POST /webhooks/ghl/registration, replacing the record-only behaviour from piece 1.
-In one transaction:
-1. If a membership already exists for this club and this order id (or, with no order id, this
-   club, contact id and season year), answer 200 with its id and change nothing.
-2. Load the club's ClubSettings. If there are none, keep the event, mark it FAILED with the
-   reason "pricing_not_set", and answer 202.
-3. expected = priceMembership(settings, ages, 0). paid = the amount from the payload, in cents.
-4. Create the Membership: source "ghl_registration", tier "season-<seasonYear>", maxMembers from
-   settings, paymentAmountCents = paid, ghlContactId, address, externalOrderId, submittedAt,
-   paymentStatus "paid" when paid equals expected, otherwise "needs_review", and paymentData
-   holding expectedCents, paidCents, the reason, and the form's own counts and total.
-   Reasons: underpaid, overpaid, no_payment, unreadable_members, too_many_members, missing_age.
-5. Create one Person per member with name, age, phone and isPrimary. The primary also gets the
-   email, the contact id and the emergency contact. Put the medical notes where the existing
-   sign-up handler puts special accommodations, and tell me where that is.
-6. Mark the webhook event PROCESSED.
-Always save what was received, even when it needs review. A family that paid must never get an
-error back.
-Answer 200 { status: "ok", data: { membershipId, paymentStatus } }.
+Reading the delivery, src/lib/registrationPayload.ts, pure, zod, unit tested:
+- Needed: location.id, contact_id, email, first_name and last_name (fall back to full_name),
+  "Membership Type", "Membership Members", "Adult Count", "Child Count", "Calculated Total".
+- Optional: phone, address1, city, state, postal_code, country, "Payment Plan", "Due Today",
+  "Payment Schedule".
+- Ignore every other key. The contact carries about sixty blank fields from other forms.
+- "Membership Type" is the type name, followed by " + part owner now" when that was chosen.
+- Money arrives as text such as "902.00". Accept only digits with an optional point and one or
+  two decimals, and convert to cents from the text, never through a float.
+- "Payment Schedule" is one line per payment: "2026-12-30 = 902.00".
+- When a needed field is missing or malformed, report which field, never its value.
 
-Do not call GoHighLevel or Stripe. Do not log names, emails, phone numbers or medical text.
-Do not change check-in in this piece; instead tell me every place that reads paymentStatus, so
-we can decide what "needs review" means at the gate.
+Member list, src/lib/registrationMembers.ts, pure, unit tested. One person per line. Lines are
+separated by newlines, or by "; " when the text has no newline. The four shapes:
+  Adult 1: <name> (paying)
+  Adult <n>: <name>            or   Adult <n>: <name>, <phone>
+  Child <n>: <name>, age <number>
+  Babysitter: <name>
+- Read each line from its ends, so a comma inside a name still works. On an adult line the
+  text after the last comma is a phone only if it holds at least 7 digits and nothing but
+  digits, spaces and + - ( ) . characters; otherwise it is part of the name.
+- A "?" where a name or an age should be, a line in no known shape, or no "Adult 1" line makes
+  the list unreadable. Return what could be read together with the problem. Never drop a
+  person silently.
+- Names: the last word is the last name and the rest is the first name. A one-word name is the
+  first name with an empty last name. Do not borrow the payer's last name.
 
-Tests: unit tests for the member list (JSON, text, comma in a name, missing age, nine people);
-integration tests from both fixtures (paid in full, underpaid, overpaid, no payment, sent twice,
-no pricing set, another club's secret). Run lint, typecheck, unit and integration tests.
+Database, one additive migration: Membership gets seasonYear Int? and a unique index on
+(clubId, ghlContactId, seasonYear). Existing rows keep null in seasonYear; confirm the index
+still allows them. Touch nothing else.
+
+Handler for POST /webhooks/ghl/registration. The secret check and the failure limits stay
+exactly as they are.
+1. Store the event as RECEIVED first, as today.
+2. Then process it. From here on GoHighLevel always gets the same answer as today,
+   202 { status: "ok", data: { received: true } }, whatever happens. An error while processing
+   marks the event FAILED with a short reason; it never loses the event and never tells the
+   caller anything about memberships.
+   a. The delivery cannot be read: event FAILED, "unreadable_registration: <field>".
+   b. The club has no pricing, or isPricingComplete is false: event FAILED, "pricing_not_set".
+      Nothing is created.
+   c. A membership already exists for this club, contact and the settings' seasonYear:
+      - same registration (compare a SHA-256 of the fields this piece reads, kept on the
+        membership): change nothing, event PROCESSED.
+      - a different one: do not change the people or the numbers. Set paymentStatus to
+        "needs_review", add the reason "submitted_again" and this event's id to paymentData,
+        event PROCESSED.
+   d. Otherwise create the membership and its people in one transaction and mark the event
+      PROCESSED. Two deliveries arriving together must end as one membership: treat the unique
+      index violation as case c.
+
+Checks. Collect every reason that applies, not only the first:
+- unreadable_members
+- count_mismatch: adults or children read from the list differ from "Adult Count"/"Child Count"
+- unknown_membership_type, too_many_adults, too_many_children, too_many_babysitters,
+  owner_now_not_allowed: the problems from priceMembership
+- child_over_age: a child older than childMaxAge
+- price_mismatch: priceMembership's total differs from "Calculated Total". Skip when there is
+  no total to compare.
+- plan_mismatch: "Pay in full" with "Due Today" different from "Calculated Total"; or the
+  schedule's amounts do not add up to "Calculated Total"; or its first amount is not "Due Today"
+
+The membership:
+- source "ghl_registration", seasonYear from the settings, ghlContactId, the address fields,
+  submittedAt = the event's receivedAt.
+- tier = the membership type's name as saved in the settings, or the text from the form when
+  the type is unknown.
+- maxMembers = maxAdults + maxChildren. paymentAmountCents 0: nothing is confirmed as paid.
+- status INACTIVE. paymentStatus "awaiting_payment" when there are no reasons, otherwise
+  "needs_review".
+- paymentData: { eventId, registrationHash, expectedCents, formTotalCents, dueTodayCents,
+  plan, schedule: [{ date, cents }], ownerNow, formAdultCount, formChildCount, reviewReasons }.
+- Do not copy the IP address, the user agent or any attribution field.
+
+The people:
+- The payer comes from the top-level first_name, last_name, email and phone, with the contact
+  id and isPrimary true. The "Adult 1" line is only checked against it.
+- One person for each further adult (with the phone, if given), each child (with the age) and
+  the babysitter. Use the relationship values you reported in answer 1 where they fit; add
+  "babysitter" if there is none.
+- When the list is unreadable, create the payer only. The reason unreadable_members is already
+  on the membership, and the event keeps the original text.
+
+Do not call GoHighLevel or Stripe. Log ids and reasons only, never names, emails, phone numbers
+or addresses.
+
+Tests. Copy the sample to tests/fixtures/ and build the variants from it in the test code.
+Unit: the delivery reader (the sample; each needed field missing; money text "902.00", "902",
+"902.5", and refusals for "1,002.00", "-5", "9.999" and empty); the member list (the sample; an
+adult without a phone; a comma inside a name; "?" for a name and for an age; the single-line
+"; " form; no Adult 1; a babysitter).
+Integration, with a club priced as in 4.2b's tests: the sample creates one inactive membership
+awaiting payment with five people; sent twice, still one membership; sent again with another
+child, needs review with "submitted_again" and the people unchanged; two at once, one
+membership; price mismatch; unknown type; count mismatch; a child of 21; pricing not set, FAILED
+and nothing created; unreadable delivery, FAILED; another club's secret still gets 401; the
+answer body is identical in every accepted case.
+Run lint, typecheck, unit and integration tests.
 ```
 
-## Prompt 4.4 — "Needs review" list (do not start until 4.3 is committed)
+## Prompt 4.3b — Process a stored registration again (after 4.3 is committed)
+
+```
+Read CLAUDE.md first.
+
+Step 4, piece 3b. Registrations that arrived before intake existed, or that failed because
+pricing was not set, can be processed again by a Venderly admin.
+
+- Move the processing from 4.3 into one function that takes a stored event id, so the webhook
+  and this action run the same code.
+- POST /api/v1/platform/clubs/:id/registration-events/:eventId/process, Venderly admins only.
+  Allowed for events of that club with endpoint "registration" and status RECEIVED or FAILED.
+  It runs the same processing, writes a platform audit row "club.registration_event.processed"
+  with the event id and the outcome, and returns the event's new status and reason. 404 for an
+  event of another club. Processing an event twice must not create a second membership.
+- In the "Registrations received" list, show each event's status and reason, and a "Process
+  again" action on RECEIVED and FAILED rows.
+
+Integration tests: not a Venderly admin refused; other club's event 404; a RECEIVED event
+becomes a membership; a pricing_not_set event succeeds once pricing is saved; processing twice
+creates one membership; audit row written. Run lint, typecheck, unit and integration tests.
+```
+
+## Prompt 4.4 — "Needs review" list (after 4.3 is committed)
 
 ```
 Read CLAUDE.md and docs/design/DESIGN_SYSTEM.md first.
 
-Step 4, piece 4 of 4. Club admins see registrations whose payment did not match, and settle them.
+Step 4, piece 4. Club admins see registrations that did not add up, and settle them.
 
 API, ADMIN role only, club id from the token, pilot and full modes:
 - GET /api/v1/admin/registrations/review
-  Memberships of this club with paymentStatus "needs_review": primary member's name, number of
-  members, expected, paid, difference, reason, submitted date. Oldest first.
+  Memberships of this club with paymentStatus "needs_review": the payer's name, the membership
+  type, how many adults and children, the price we expected, the form's total, the reasons, the
+  submitted date. Oldest first.
 - POST /api/v1/admin/registrations/:membershipId/resolve  { note }
-  Sets paymentStatus to "paid", keeps the original numbers in paymentData, and records who did
-  it, when and the note, using the existing member edit log. A note is required.
-  404 for a membership of another club.
+  Sets paymentStatus back to "awaiting_payment", or to "paid" if paymentData already shows a
+  confirmed payment. Keeps the reasons and the original numbers in paymentData, and records who
+  did it, when and the note, using the existing member edit log. A note is required. It does
+  not change the membership's status. 404 for a membership of another club.
 
-Frontend: on the Members page a "Needs review" view with a count, one row per registration,
-plain-language reasons ("Paid $150 less than the price for 2 adults and 1 child"), and a
-"Mark as settled" action that asks for the note. Empty state: "Nothing needs review."
+Frontend: on the Members page a "Needs review" view with a count and one row per registration.
+Each reason in plain words, for example "The form charged $902, but your prices come to $932",
+"This family signed up a second time with different details", "A child is listed as 21".
+A "Mark as settled" action asks for the note. Empty state: "Nothing needs review."
 Follow docs/design/reference/members.html.
 
 Integration tests: staff role refused, other club's membership refused, note required, log row
-written. Run lint, typecheck, unit and integration tests.
+written, status untouched. Run lint, typecheck, unit and integration tests.
 ```
+
+## Piece 4.5 — Confirm the payment (not written yet)
+
+Needs one more capture first: a second workflow in Graylyn's sub-account on the Payment
+Received trigger, posting to the sandbox, so we can see what GoHighLevel sends about a payment
+(amount, transaction id, contact id). The prompt is written from that sample. It will match the
+payment to the membership by contact, record the amount and the transaction id, and only then
+set "paid" and make the membership active.

@@ -93,33 +93,108 @@ posts to the `/webhooks/ghl/` sign-up route of `g8ypkpkauk.us-east-2.awsapprunne
 never run. It must stay a draft. Graylyn's connection is a new workflow pointing at the sandbox
 with Graylyn's own secret (Step 4).
 
-## How the 2027 membership form sets the price
+## How the 2027 membership form sets the price (script read 2026-12-30, 10:50 PM)
 
-A Custom HTML block in the form holds a script. In the visitor's browser it:
+The form families use is "Swim Club Memberships-2027 (LIVE)" (`5RxKuGMqCRGHU0AmU9pY`), embedded
+on the Memberships page of Graylyn's website. A Custom HTML block in it holds a script. In the
+visitor's browser the script:
 
-1. Asks for the payer's age and up to seven more members (name, age, optional phone).
-2. Counts adults (21 and over) and children (20 and under) and multiplies by prices typed into
-   the script ($250 and $150, marked as placeholders).
-3. Writes the total into GoHighLevel's "Other amount" payment box and locks the box.
-4. Fills four hidden fields: "Membership Members" (one line per person), "Adult Count",
-   "Child Count" and "Calculated Total".
+1. Asks which membership this is (four types), then for the people: up to 2 adults including the
+   person signing up (name, optional phone), up to 6 children (name and age, 0 to 20), and an
+   optional babysitter (name). A trial-year member can tick "Become a part owner now".
+2. Works out the total:
+   first member + each additional member x (adults + children - 1) + the bond amount of the
+   chosen type + the babysitter, if any + "part owner now", if ticked.
+3. Offers payment plans, writes the amount due today into GoHighLevel's "Other amount" payment
+   box, and locks the box.
+4. Fills eight hidden fields: "Membership Type", "Membership Members", "Adult Count",
+   "Child Count", "Calculated Total", "Payment Plan", "Due Today" and "Payment Schedule". If it
+   cannot find one of them it refuses to charge and shows "Online sign-up isn't ready yet".
+
+Numbers typed into the script. Not yet confirmed by the club as the real 2027 prices:
+
+| Setting | Value |
+|---|---|
+| First member | $612 |
+| Each additional member, adult or child | $30 |
+| Bond: trial year, year 2, year 3 | $100 each |
+| Bond: paid in full | $0 |
+| Babysitter, one per family | $100 |
+| Part owner now, trial year only | $100 |
+| Adult listed as a child | $50, shown as text only, never added to the total |
+| Most adults / most children / oldest child | 2 / 6 / 20 |
+
+Payment plans in the script: pay in full; 2 payments one month apart; 4 monthly payments; monthly
+until Memorial Day; every 2 weeks until Memorial Day. Every plan ends by 2027-05-31, and odd
+cents go on the first payment. The form charges only the first payment. Nothing collects the
+later ones yet; that is Step 6 (invoices with a payment schedule, see test A below). Until then
+the plans should be switched off in the script (`plansOn: false`).
 
 What follows from that:
 
 - GoHighLevel charges whatever number is in the amount box. The check exists only in the
-  browser. Our app must recompute the price from the ages and flag any difference.
-- Members arrive as one block of text, one line each:
-  `1. Name, age 34, adult (primary/payer), phone`. They are not separate contacts.
-- Prices live in the script, so a settings page cannot change them yet.
-- There is no babysitter option and no choice to pay in installments.
+  browser. Our app must recompute the price and flag any difference.
+- Members arrive as one block of text, one line each. They are not separate contacts.
+- The form does not ask for an emergency contact, medical notes or birth dates.
+- Prices live in the script, so our Pricing settings and the script must be kept the same by
+  hand for now. Later the script can read prices from our app.
+- The script was changed three times on 2026-12-30. Treat it as moving until someone says it is
+  finished, and read it again before relying on anything above.
 
-Changes to ask Ryan for:
+## What a registration looks like when it arrives (captured 2026-12-30)
 
-1. A fifth hidden field, "Membership Members JSON", filled by the same script with the member
-   list as JSON. Text stays as the fallback.
-2. A babysitter option ($100, one per family).
-3. Later: the script reads prices from our app's public pricing address instead of fixed numbers.
-4. Before registration opens: switch the form's payment element from test to live.
+Workflow "2027 registrations to sandbox (test)": trigger Form Submitted, form is "Swim Club
+Memberships-2027 (LIVE)"; one Webhook step that posts to the sandbox with the club's secret.
+
+A real delivery, with the personal details replaced, is in
+`docs/integration/samples/registration-2027-pay-in-full.sample.json`. The parts that matter:
+
+| Key | Example | Notes |
+|---|---|---|
+| `location.id` | `xEQAAncqyDgPvGDBuBWh` | picks the club |
+| `contact_id` | | the payer's GoHighLevel contact |
+| `first_name`, `last_name`, `full_name`, `email`, `phone` | | the payer |
+| `address1`, `city`, `state`, `postal_code`, `country` | | |
+| `Membership Type` | `New member, trial year` | ends with ` + part owner now` when ticked |
+| `Membership Members` | see below | one person per line |
+| `Adult Count`, `Child Count` | `2`, `2` | text |
+| `Calculated Total` | `902.00` | what the form worked out, not what was paid |
+| `Payment Plan`, `Due Today` | `Pay in full`, `902.00` | |
+| `Payment Schedule` | `2026-12-30 = 902.00` | one line per payment |
+
+The member list:
+
+    Adult 1: Pat Sample (paying)
+    Adult 2: Jo Sample, 3025550102
+    Child 1: Ari Sample, age 12
+    Child 2: Bea Sample, age 11
+    Babysitter: Kim Helper
+
+What the delivery does not hold:
+
+- Proof of payment. No transaction id, no amount paid, no payment status.
+- An id for the submission. `contact_id` is the person, and `date_created` is the day the
+  contact was created, not the time of this submission.
+- The answers of this submission as such. They are the contact's current field values, so a
+  second submission from the same email overwrites them in GoHighLevel.
+- `customData` and `triggerData` are empty. About sixty other keys are fields from other forms
+  of the same account, all blank; intake must ignore them.
+
+Decisions that follow:
+
+- One membership per club, contact and season. A second delivery for the same contact never
+  creates a second membership.
+- A new membership waits as "awaiting payment" and is not active. A later piece confirms the
+  payment from GoHighLevel's Payment Received trigger; that trigger's payload still has to be
+  captured once.
+
+The older form "Swim Club Memberships-2027 - TESTING ONLY" (`U5i3TTLaxYpXWWJpG6WR`) is a
+prototype that saves nothing but the payment. Do not use it. The raw captures hold the tester's
+home IP address and phone number, so only the scrubbed sample is in the repo.
+
+Before registration opens for real: confirm the prices with the club, decide the payment plans,
+switch the form's payment element from test to live, and point the workflow at production
+instead of the sandbox.
 
 ## Two tests still to run (in Graylyn's test mode)
 
