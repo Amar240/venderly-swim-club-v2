@@ -1,14 +1,13 @@
-import { Download } from "lucide-react";
 import { useRef, useState } from "react";
 import { useProcessRegistrationEvent, useRegistrationEvent, useRegistrationEvents } from "../hooks/usePlatformClubs";
 import type { RegistrationEventListItem, WebhookEventStatus } from "../lib/api";
 import { describePlatformError } from "../lib/apiErrors";
-import { downloadJson } from "../lib/downloadJson";
 import { formatDayTime } from "../lib/formatDay";
 import { describeRegistrationFailure } from "../lib/registrationFailures";
+import { JsonDetails } from "./JsonDetails";
 import { Badge, type BadgeProps } from "./ui/badge";
 import { Button } from "./ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "./ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "./ui/dialog";
 import { Skeleton } from "./ui/skeleton";
 
 const STATUS_BADGES: Record<WebhookEventStatus, { label: string; variant: BadgeProps["variant"] }> = {
@@ -153,22 +152,11 @@ const EventPayload = ({ clubId, eventId }: { clubId: string; eventId: string }) 
   }
 
   return (
-    <>
-      <pre
-        tabIndex={0}
-        role="region"
-        aria-label="Registration details as JSON"
-        className="max-h-[50vh] overflow-auto rounded-lg border border-border bg-background p-4 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
-      >
-        {JSON.stringify(event.rawPayload, null, 2)}
-      </pre>
-      <DialogFooter>
-        <Button onClick={() => downloadJson(event.rawPayload, `registration-${event.id}.json`)}>
-          <Download aria-hidden="true" />
-          Download
-        </Button>
-      </DialogFooter>
-    </>
+    <JsonDetails
+      value={event.rawPayload}
+      label="Registration details as JSON"
+      fileName={`registration-${event.id}.json`}
+    />
   );
 };
 

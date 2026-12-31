@@ -1,26 +1,30 @@
 import { Loader2 } from "lucide-react";
 import { type FormEvent, useRef, useState } from "react";
-import { useRemoveGhlToken, useSetGhlToken, useTestGhlToken } from "../hooks/usePlatformClubs";
+import { useFetchTestPayments, useRemoveGhlToken, useSetGhlToken, useTestGhlToken } from "../hooks/usePlatformClubs";
 import type { GhlCheckResult, PlatformClub } from "../lib/api";
 import { describePlatformError } from "../lib/apiErrors";
 import { formatDay, formatDayTime } from "../lib/formatDay";
-import { describeGhlCheck, findTokenProblem } from "../lib/ghlToken";
+import { describeGhlCheck, findContactIdProblem, findTokenProblem } from "../lib/ghlToken";
+import { JsonDetails } from "./JsonDetails";
 import { Alert, AlertDescription } from "./ui/alert";
 import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "./ui/dialog";
 import { Field } from "./ui/field";
 
+type TokenDialog = "set" | "remove" | "fetch";
+
 /** The club's GoHighLevel API token: set, replace, test and remove it. The token itself is never shown. */
 export const GhlToken = ({ club }: { club: PlatformClub }) => {
   const { isSet, tokenLast4, setAt, lastCheckedAt, lastCheckResult } = club.ghlToken;
-  const [openDialog, setOpenDialog] = useState<"set" | "remove" | null>(null);
+  const [openDialog, setOpenDialog] = useState<TokenDialog | null>(null);
   const setButtonRef = useRef<HTMLButtonElement>(null);
   const removeButtonRef = useRef<HTMLButtonElement>(null);
+  const fetchButtonRef = useRef<HTMLButtonElement>(null);
   const test = useTestGhlToken(club.id);
 
   const closeDialog = () => setOpenDialog(null);
-  const open = (dialog: "set" | "remove") => {
+  const open = (dialog: TokenDialog) => {
     test.reset(); // An old test error says nothing about the token that comes next.
     setOpenDialog(dialog);
   };
@@ -59,8 +63,18 @@ export const GhlToken = ({ club }: { club: PlatformClub }) => {
               {test.isPending ? <Loader2 className="animate-spin" aria-hidden="true" /> : null}
               {test.isPending ? "Testing connection…" : "Test connection"}
             </Button>
+            <Button
+              ref={fetchButtonRef}
+              type="button"
+              variant="outline"
+              className="w-full"
+              disabled={test.isPending || !club.ghlLocationId}
+              onClick={() => open("fetch")}
+            >
+              Fetch test payments
+            </Button>
             {club.ghlLocationId ? null : (
-              <p className="text-support text-muted-foreground">Set the location ID above to test the connection.</p>
+              <p className="text-support text-muted-foreground">Set the location ID above to use these.</p>
             )}
           </>
         ) : null}
@@ -91,6 +105,9 @@ export const GhlToken = ({ club }: { club: PlatformClub }) => {
 
       {openDialog === "set" ? (
         <SetTokenDialog club={club} onClose={closeDialog} returnFocus={() => setButtonRef.current?.focus()} />
+      ) : null}
+      {openDialog === "fetch" ? (
+        <FetchPaymentsDialog club={club} onClose={closeDialog} returnFocus={() => fetchButtonRef.current?.focus()} />
       ) : null}
       {openDialog === "remove" ? (
         <RemoveTokenDialog
@@ -225,6 +242,81 @@ const RemoveTokenDialog = ({ club, onClose, returnFocus }: TokenDialogProps) => 
             {remove.isPending ? "Removing token…" : "Remove token"}
           </Button>
         </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+};
+
+const FetchPaymentsDialog = ({ club, onClose, returnFocus }: TokenDialogProps) => {
+  const [contactId, setContactId] = useState("");
+  const [problem, setProblem] = useState<string | null>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const payments = useFetchTestPayments(club.id);
+
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    const pasted = contactId.trim();
+    const found = findContactIdProblem(pasted);
+    if (found) {
+      setProblem(found);
+      inputRef.current?.focus();
+      return;
+    }
+    payments.mutate(pasted);
+  };
+
+  return (
+    <Dialog open onOpenChange={(open) => !open && !payments.isPending && onClose()}>
+      <DialogContent
+        className="max-h-dvh grid-cols-[minmax(0,1fr)] overflow-y-auto"
+        onKeyDown={(event) => event.stopPropagation()}
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          returnFocus();
+        }}
+      >
+        <DialogHeader>
+          <DialogTitle>Fetch test payments for {club.name}</DialogTitle>
+          <DialogDescription>Use a test contact only. The result may hold a name and an email.</DialogDescription>
+        </DialogHeader>
+        <form noValidate className="space-y-2" onSubmit={submit}>
+          <Field
+            id="ghl-contact-id"
+            inputRef={inputRef}
+            label="Contact ID"
+            value={contactId}
+            onChange={(event) => {
+              setContactId(event.target.value);
+              setProblem(null);
+              payments.reset(); // The payments shown belong to the contact that was asked for.
+            }}
+            readOnly={payments.isPending}
+            autoComplete="off"
+            autoCapitalize="none"
+            spellCheck={false}
+            error={problem}
+          />
+          {payments.isError ? <TokenError error={payments.error} /> : null}
+          <DialogFooter className="gap-2">
+            <Button type="button" variant="outline" disabled={payments.isPending} onClick={onClose}>
+              Close
+            </Button>
+            <Button type="submit" variant={payments.isSuccess ? "outline" : "default"} disabled={payments.isPending}>
+              {payments.isPending ? <Loader2 className="animate-spin" aria-hidden="true" /> : null}
+              {payments.isPending ? "Fetching payments…" : "Fetch test payments"}
+            </Button>
+          </DialogFooter>
+        </form>
+        <p role="status" className="sr-only">
+          {payments.isSuccess ? "The payments are ready to download." : null}
+        </p>
+        {payments.isSuccess ? (
+          <JsonDetails
+            value={payments.data}
+            label="Test payments as JSON"
+            fileName={`test-payments-${payments.variables}.json`}
+          />
+        ) : null}
       </DialogContent>
     </Dialog>
   );

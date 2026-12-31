@@ -4,6 +4,7 @@ import {
   type AdminInviteResult,
   type ClubAdmin,
   createWebhookSecret,
+  fetchTestPayments,
   getRegistrationEvent,
   listClubAdmins,
   listClubs,
@@ -116,6 +117,12 @@ export const useTestGhlToken = (clubId: string) => {
     onSettled: () => queryClient.invalidateQueries({ queryKey: PLATFORM_CLUBS_KEY })
   });
 };
+
+export const useFetchTestPayments = (clubId: string) =>
+  useMutation({
+    mutationFn: (contactId: string) => fetchTestPayments(clubId, contactId),
+    gcTime: 0 // Forget the payments as soon as the dialog closes.
+  });
 
 type ResendInput = { clubId: string; admin: ClubAdmin };
 type InviteOutcome = AdminInviteResult & { clubId: string; done: string };

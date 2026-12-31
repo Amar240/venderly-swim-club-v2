@@ -529,6 +529,14 @@ export const removeGhlToken = async (clubId: string): Promise<void> => {
   await api.delete(`/platform/clubs/${clubId}/ghl-token`);
 };
 
+/** One contact's payments as GoHighLevel sent them. The server refuses unless all are in test mode. */
+export const fetchTestPayments = async (clubId: string, contactId: string): Promise<unknown> => {
+  const response = await api.post<{ data: unknown }>(`/platform/clubs/${clubId}/ghl-token/sample-transactions`, {
+    contactId
+  });
+  return response.data.data;
+};
+
 export const testGhlToken = async (clubId: string): Promise<GhlTokenTest> => {
   const response = await api.post<{ data: GhlTokenTest }>(`/platform/clubs/${clubId}/ghl-token/test`);
   return response.data.data;

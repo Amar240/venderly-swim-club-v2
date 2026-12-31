@@ -1,8 +1,9 @@
 import type { RequestHandler } from "express";
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
-import { createGhlClient, GhlError } from "../lib/ghlClient";
+import { createGhlClient, GhlError, type GhlErrorName } from "../lib/ghlClient";
 import { describeGhlToken, GHL_PROVIDER, ghlTokenSelect } from "../lib/ghlToken";
+import { findTransactions, isTestModeTransaction } from "../lib/ghlTransactions";
 import { prisma } from "../lib/prisma";
 import { isIntegrationKeyUsable, openSecret, type SealedSecret, sealSecret } from "../lib/secretBox";
 import { HttpError } from "../middleware/errorHandler";
@@ -19,6 +20,12 @@ const setTokenSchema = z.object({
     .max(300, "The token must be at most 300 characters")
     // Visible ASCII only, because the token is sent in a request header.
     .regex(/^[\x21-\x7e]*$/, "The token cannot contain spaces or special characters")
+});
+
+const sampleSchema = z.object({
+  contactId: z
+    .string({ required_error: "Enter the contact ID", invalid_type_error: "Enter the contact ID" })
+    .regex(/^[A-Za-z0-9]{10,40}$/, "The contact ID must be 10 to 40 letters and digits")
 });
 
 const integrationKey = (clubId: string) => ({ clubId_provider: { clubId, provider: GHL_PROVIDER } });
@@ -111,6 +118,28 @@ const openToken = (sealed: SealedSecret, clubId: string): string => {
   }
 };
 
+/** What it takes to call GoHighLevel for a club, or the reason that it is not possible yet. */
+const connectClub = async (clubId: string) => {
+  const integration = await prisma.clubIntegration.findUnique({
+    where: integrationKey(clubId),
+    select: {
+      ciphertext: true,
+      iv: true,
+      authTag: true,
+      keyVersion: true,
+      club: { select: { ghlLocationId: true } }
+    }
+  });
+  if (!integration) throw tokenNotSet();
+  const { club, ...sealed } = integration;
+  if (!club.ghlLocationId) {
+    throw new HttpError(409, "GHL_LOCATION_NOT_SET", "This club has no GoHighLevel location ID. Set it first.");
+  }
+
+  const client = createGhlClient({ token: openToken(sealed, clubId), fetch: globalThis.fetch });
+  return { client, locationId: club.ghlLocationId, ciphertext: sealed.ciphertext };
+};
+
 const readCheckResult = async (check: Promise<void>): Promise<CheckResult> => {
   try {
     await check;
@@ -126,33 +155,17 @@ export const testGhlToken: RequestHandler = async (req, res, next) => {
   try {
     const actorStaffId = (res as StaffResponse).locals.staff.id;
     const { id: clubId } = clubParamsSchema.parse(req.params);
-    const integration = await prisma.clubIntegration.findUnique({
-      where: integrationKey(clubId),
-      select: {
-        ciphertext: true,
-        iv: true,
-        authTag: true,
-        keyVersion: true,
-        club: { select: { ghlLocationId: true } }
-      }
-    });
-    if (!integration) throw tokenNotSet();
-    const { club, ...sealed } = integration;
-    if (!club.ghlLocationId) {
-      throw new HttpError(409, "GHL_LOCATION_NOT_SET", "This club has no GoHighLevel location ID. Set it first.");
-    }
-
-    const client = createGhlClient({ token: openToken(sealed, clubId), fetch: globalThis.fetch });
+    const { client, locationId, ciphertext } = await connectClub(clubId);
     const [payments, forms] = await Promise.all([
-      readCheckResult(client.checkTransactions(club.ghlLocationId)),
-      readCheckResult(client.checkFormSubmissions(club.ghlLocationId))
+      readCheckResult(client.checkTransactions(locationId)),
+      readCheckResult(client.checkFormSubmissions(locationId))
     ]);
     const results = { payments, forms };
 
     const [{ count }] = await prisma.$transaction([
       // Only the token that was tested. Someone can replace or remove it while GoHighLevel answers.
       prisma.clubIntegration.updateMany({
-        where: { clubId, provider: GHL_PROVIDER, ciphertext: sealed.ciphertext },
+        where: { clubId, provider: GHL_PROVIDER, ciphertext },
         data: { lastCheckedAt: new Date(), lastCheckResult: results }
       }),
       prisma.platformAuditLog.create({
@@ -166,5 +179,53 @@ export const testGhlToken: RequestHandler = async (req, res, next) => {
     res.json({ status: "ok", data: results });
   } catch (error) {
     next(error);
+  }
+};
+
+// Never GoHighLevel's own 401 or 403, which would tell our app that the admin's sign-in had ended.
+const toSampleError = (name: GhlErrorName): HttpError => {
+  if (name === "unauthorized") {
+    return new HttpError(502, "GHL_TOKEN_REFUSED", "GoHighLevel refused the token. Test the connection to see why.");
+  }
+  if (name === "missing_scope") {
+    return new HttpError(502, "GHL_SCOPE_MISSING", "The token cannot read payments. Add the scope payments/transactions.readonly.");
+  }
+  return new HttpError(502, "GHL_UNAVAILABLE", "GoHighLevel did not give a usable answer. Wait a moment, then try again.");
+};
+
+/** Sends back one contact's payments to design from, but only when every one of them is in test mode. */
+export const sampleTransactions: RequestHandler = async (req, res, next) => {
+  try {
+    const actorStaffId = (res as StaffResponse).locals.staff.id;
+    const { id: clubId } = clubParamsSchema.parse(req.params);
+    const { contactId } = sampleSchema.parse(req.body);
+    const { client, locationId } = await connectClub(clubId);
+
+    const body = await client.listTransactionsForContact(locationId, contactId);
+    const transactions = findTransactions(body);
+    if (!transactions) throw new GhlError("bad_response");
+
+    // Before anything is sent or refused, because the payments were read either way.
+    await prisma.platformAuditLog.create({
+      data: {
+        actorStaffId,
+        action: "club.ghl_token.sampled",
+        targetType: "club",
+        targetId: clubId,
+        metadata: { contactId, transactionCount: transactions.length }
+      }
+    });
+    if (!transactions.every(isTestModeTransaction)) {
+      throw new HttpError(
+        409,
+        "LIVE_PAYMENTS_PRESENT",
+        "This contact has live payments. Samples can only be taken from a test contact."
+      );
+    }
+
+    res.set("Cache-Control", "no-store");
+    res.json({ status: "ok", data: body });
+  } catch (error) {
+    next(error instanceof GhlError ? toSampleError(error.name) : error);
   }
 };

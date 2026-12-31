@@ -32,6 +32,8 @@ export type GhlClient = {
   checkTransactions: (locationId: string) => Promise<void>;
   /** The same for form submissions. */
   checkFormSubmissions: (locationId: string) => Promise<void>;
+  /** One contact's newest payments, as GoHighLevel sent them. They can be live and can hold personal details. */
+  listTransactionsForContact: (locationId: string, contactId: string) => Promise<unknown>;
 };
 
 const nameError = (status: number): GhlErrorName => {
@@ -49,6 +51,10 @@ const readRetryAfterMs = (response: Response): number | null => {
   return Number.isNaN(ms) ? null : Math.max(0, ms);
 };
 
+const discardBody = async (response: Response): Promise<void> => {
+  await response.body?.cancel().catch(() => undefined);
+};
+
 /** The only place that calls GoHighLevel. Logs never hold the token, the query or anything GoHighLevel sent. */
 export const createGhlClient = ({ token, fetch, wait = sleep }: GhlClientOptions): GhlClient => {
   const fail = (name: GhlErrorName, path: string, status: number | null): GhlError => {
@@ -56,8 +62,8 @@ export const createGhlClient = ({ token, fetch, wait = sleep }: GhlClientOptions
     return new GhlError(name);
   };
 
-  /** Reads the status only. The body can hold families' details, so it is thrown away unread. */
-  const check = async (path: string, query: Record<string, string>): Promise<void> => {
+  /** Resolves with a successful answer, its body still unread. */
+  const send = async (path: string, query: Record<string, string>): Promise<Response> => {
     const url = `${BASE_URL}${path}?${new URLSearchParams(query).toString()}`;
 
     for (let attempt = 1; ; attempt += 1) {
@@ -71,8 +77,8 @@ export const createGhlClient = ({ token, fetch, wait = sleep }: GhlClientOptions
       } catch {
         throw fail("unavailable", path, null);
       }
-      await response.body?.cancel().catch(() => undefined);
-      if (response.ok) return;
+      if (response.ok) return response;
+      await discardBody(response);
 
       const error = nameError(response.status);
       const waitMs = readRetryAfterMs(response) ?? FIRST_BACKOFF_MS * 2 ** (attempt - 1);
@@ -82,9 +88,26 @@ export const createGhlClient = ({ token, fetch, wait = sleep }: GhlClientOptions
     }
   };
 
+  /** Reads the status only. The body can hold families' details, so it is thrown away unread. */
+  const check = async (path: string, query: Record<string, string>): Promise<void> => {
+    await discardBody(await send(path, query));
+  };
+
+  const read = async (path: string, query: Record<string, string>): Promise<unknown> => {
+    const response = await send(path, query);
+    try {
+      return await response.json();
+    } catch (error) {
+      // Not JSON, or the connection ended early. The error can quote the body, so only its kind is used.
+      throw fail(error instanceof SyntaxError ? "bad_response" : "unavailable", path, response.status);
+    }
+  };
+
   return {
     checkTransactions: (locationId) =>
       check("/payments/transactions", { altId: locationId, altType: "location", limit: "1" }),
-    checkFormSubmissions: (locationId) => check("/forms/submissions", { locationId, limit: "1" })
+    checkFormSubmissions: (locationId) => check("/forms/submissions", { locationId, limit: "1" }),
+    listTransactionsForContact: (locationId, contactId) =>
+      read("/payments/transactions", { altId: locationId, altType: "location", contactId, limit: "10" })
   };
 };

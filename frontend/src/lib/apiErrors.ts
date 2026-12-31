@@ -9,9 +9,14 @@ const SERVER_PROBLEM = "Something went wrong on our side. Wait a moment, then tr
 const GHL_TOKEN_ERRORS: Record<string, string> = {
   INTEGRATIONS_NOT_CONFIGURED: "This server is not set up to store API tokens yet. Ask a developer to set the encryption key.",
   GHL_TOKEN_NOT_SET: "This club no longer has an API token. Reload the page, then set one.",
-  GHL_LOCATION_NOT_SET: "This club has no location ID. Set the location ID, then test the connection again.",
-  GHL_TOKEN_UNREADABLE: "The saved token can no longer be read. Replace the token, then test the connection again.",
-  GHL_TOKEN_CHANGED: "The token was changed during the test. Test the connection again."
+  GHL_LOCATION_NOT_SET: "This club has no location ID. Set the location ID, then try again.",
+  GHL_TOKEN_UNREADABLE: "The saved token can no longer be read. Replace the token, then try again.",
+  GHL_TOKEN_CHANGED: "The token was changed during the test. Test the connection again.",
+  GHL_TOKEN_REFUSED: "GoHighLevel refused the token. Close this, then test the connection to see why.",
+  GHL_SCOPE_MISSING:
+    "The token cannot read payments. Add the scope payments/transactions.readonly to the Private Integration in GoHighLevel, then try again.",
+  GHL_UNAVAILABLE: "GoHighLevel did not give a usable answer. Check the location ID, wait a moment, then try again.",
+  LIVE_PAYMENTS_PRESENT: "This contact has live payments. Samples can only be taken from a test contact."
 };
 
 /** Says what went wrong and what to do next, for errors that do not belong to one field. */

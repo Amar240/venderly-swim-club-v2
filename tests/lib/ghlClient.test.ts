@@ -56,6 +56,37 @@ describe("GoHighLevel client", () => {
     );
   });
 
+  it("asks for one contact's 10 newest transactions and returns the parsed body", async () => {
+    fetchMock.mockResolvedValue(answer(200));
+
+    await expect(client().listTransactionsForContact("loc-1", "contact123")).resolves.toEqual({ email: familyDetails });
+
+    expect(fetchMock.mock.calls[0]?.[0]).toBe(
+      "https://services.leadconnectorhq.com/payments/transactions?altId=loc-1&altType=location&contactId=contact123&limit=10"
+    );
+  });
+
+  it("reports an answer that is not JSON without repeating it", async () => {
+    fetchMock.mockResolvedValue(new Response(`<p>${familyDetails}</p>`, { status: 200 }));
+
+    await expect(client().listTransactionsForContact("loc-1", "contact123")).rejects.toMatchObject({
+      name: "bad_response",
+      message: expect.not.stringContaining(familyDetails)
+    });
+    expect(logLines).toHaveLength(1);
+  });
+
+  it("never reads the body of a refused request for transactions", async () => {
+    const response = answer(403);
+    const cancel = vi.spyOn(response.body!, "cancel");
+    fetchMock.mockResolvedValue(response);
+
+    await expect(client().listTransactionsForContact("loc-1", "contact123")).rejects.toMatchObject({
+      name: "missing_scope"
+    });
+    expect(cancel).toHaveBeenCalledOnce();
+  });
+
   it.each([200, 401])("throws the body of a %i answer away without reading it", async (status) => {
     const response = answer(status);
     const cancel = vi.spyOn(response.body!, "cancel");

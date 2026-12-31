@@ -17,7 +17,8 @@ type Route = readonly ["put" | "delete" | "post", string];
 const routes: Route[] = [
   ["put", ""],
   ["delete", ""],
-  ["post", "/test"]
+  ["post", "/test"],
+  ["post", "/sample-transactions"]
 ];
 
 describe("GoHighLevel token API (integration)", () => {
@@ -257,5 +258,111 @@ describe("GoHighLevel token API (integration)", () => {
     expect(response.status).toBe(409);
     expect(response.body.error.code).toBe("GHL_TOKEN_CHANGED");
     expect(await readListedToken()).toMatchObject({ tokenLast4: "cd34", lastCheckedAt: null, lastCheckResult: null });
+  });
+
+  describe("sample transactions", () => {
+    const contactId = "testContact12345";
+    const testPayment = { _id: "txn-1", amount: 100, liveMode: false, contactEmail: familyDetails };
+
+    // The answer is kept out of "seen", because a good one does hold what GoHighLevel sent.
+    const sample = async (body: object = { contactId }) =>
+      request(await getTestApp())
+        .post(`/api/v1/platform/clubs/${clubId}/ghl-token/sample-transactions`)
+        .set("Authorization", `Bearer ${platformToken}`)
+        .send(body);
+    const answerWithBody = (body: unknown, status = 200) =>
+      fetchMock.mockImplementation(() => Promise.resolve(new Response(JSON.stringify(body), { status })));
+    const readSampleRows = async () =>
+      (await readAuditRows()).filter(({ action }) => action === "club.ghl_token.sampled");
+    const readSaved = async () => ({
+      integrations: await prisma.clubIntegration.findMany(),
+      events: await prisma.webhookEvent.count(),
+      memberships: await prisma.membership.count(),
+      persons: await prisma.person.count()
+    });
+
+    it("returns the body as it came when every payment is in test mode, saves nothing and records who asked", async () => {
+      const body = { data: [testPayment, { _id: "txn-2", liveMode: "false" }], totalCount: 2 };
+      answerWithBody(body);
+      await setToken();
+      const before = await readSaved();
+
+      const response = await sample();
+
+      expect(response.status).toBe(200);
+      expect(response.headers["cache-control"]).toBe("no-store");
+      expect(response.body).toEqual({ status: "ok", data: body });
+      expect(await readSaved()).toEqual(before);
+      expect(await readSampleRows()).toEqual([auditRow("club.ghl_token.sampled", { contactId, transactionCount: 2 })]);
+
+      const url = new URL(String(fetchMock.mock.calls[0]?.[0]));
+      expect(Object.fromEntries(url.searchParams)).toEqual({
+        altId: TEST_GHL_LOCATION_ID,
+        altType: "location",
+        contactId,
+        limit: "10"
+      });
+    });
+
+    it.each([
+      ["one live payment", { ...testPayment, _id: "txn-2", liveMode: true }],
+      ["one payment without liveMode", { _id: "txn-2", contactEmail: familyDetails }]
+    ])("returns 409 and no data with %s", async (_case, payment) => {
+      answerWithBody({ data: [testPayment, payment], totalCount: 2 });
+      await setToken();
+
+      const response = await sample();
+
+      expect(response.status).toBe(409);
+      expect(response.body).toEqual({
+        status: "error",
+        error: {
+          code: "LIVE_PAYMENTS_PRESENT",
+          message: "This contact has live payments. Samples can only be taken from a test contact."
+        }
+      });
+      expect(await readSampleRows()).toEqual([auditRow("club.ghl_token.sampled", { contactId, transactionCount: 2 })]);
+    });
+
+    it.each([
+      [401, {}, "GHL_TOKEN_REFUSED"],
+      [403, {}, "GHL_SCOPE_MISSING"],
+      [422, {}, "GHL_UNAVAILABLE"],
+      [200, { email: familyDetails }, "GHL_UNAVAILABLE"]
+    ])("answers 502 when GoHighLevel sends %i %j, and passes nothing on", async (status, body, code) => {
+      answerWithBody(body, status);
+      await setToken();
+
+      const response = await sample();
+
+      expect(response.status).toBe(502);
+      expect(response.body.error.code).toBe(code);
+      expect(response.text).not.toContain(familyDetails);
+      expect(await readSampleRows()).toEqual([]);
+    });
+
+    it.each(["a".repeat(9), "a".repeat(41), "contact-12345", "contact12345\n", undefined])(
+      "refuses the contact ID %j without asking GoHighLevel",
+      async (badContactId) => {
+        await setToken();
+
+        const response = await sample({ contactId: badContactId });
+
+        expect(response.status).toBe(400);
+        expect(response.body.error.code).toBe("VALIDATION_ERROR");
+        expect(fetchMock).not.toHaveBeenCalled();
+      }
+    );
+
+    it("needs a token and a location ID, as the test does", async () => {
+      expect((await sample()).body.error.code).toBe("GHL_TOKEN_NOT_SET");
+
+      await setToken();
+      await prisma.club.update({ where: { id: clubId }, data: { ghlLocationId: null } });
+      const response = await sample();
+      expect(response.status).toBe(409);
+      expect(response.body.error.code).toBe("GHL_LOCATION_NOT_SET");
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
   });
 });

@@ -11,6 +11,13 @@ export const findTokenProblem = (token: string): string | null => {
   return null;
 };
 
+/** Says what is wrong with a contact ID before it is sent, or null. The server checks the same. */
+export const findContactIdProblem = (contactId: string): string | null => {
+  if (!contactId) return "Enter the contact ID.";
+  if (/^[A-Za-z0-9]{10,40}$/.test(contactId)) return null;
+  return "A contact ID is 10 to 40 letters and digits. Copy it again from GoHighLevel.";
+};
+
 /** The result of one part of the connection test, and how to fix it when it did not work. */
 export const describeGhlCheck = (result: GhlCheckResult, scope: string): { label: string; fix: string | null } => {
   switch (result) {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { describePlatformError } from "../../frontend/src/lib/apiErrors";
-import { describeGhlCheck, findTokenProblem } from "../../frontend/src/lib/ghlToken";
+import { describeGhlCheck, findContactIdProblem, findTokenProblem } from "../../frontend/src/lib/ghlToken";
 
 describe("GoHighLevel token form", () => {
   it("accepts a token of 20 to 300 characters", () => {
@@ -15,6 +15,24 @@ describe("GoHighLevel token form", () => {
     ["a token with a space", `${"a".repeat(20)} b`, "spaces"]
   ])("says how to fix %s", (_case, token, message) => {
     expect(findTokenProblem(token)).toContain(message);
+  });
+});
+
+describe("fetching test payments", () => {
+  it("accepts a contact ID of 10 to 40 letters and digits", () => {
+    expect(findContactIdProblem("a1".repeat(5))).toBeNull();
+    expect(findContactIdProblem("a1".repeat(20))).toBeNull();
+  });
+
+  it.each(["", "a".repeat(9), "a".repeat(41), "contact-123", "contact 1234"])("refuses %j", (contactId) => {
+    expect(findContactIdProblem(contactId)).toContain("contact ID");
+  });
+
+  it("shows the server's words when the contact has live payments", () => {
+    const error = { isAxiosError: true, response: { status: 409, data: { error: { code: "LIVE_PAYMENTS_PRESENT" } } } };
+    expect(describePlatformError(error)).toBe(
+      "This contact has live payments. Samples can only be taken from a test contact."
+    );
   });
 });
 
