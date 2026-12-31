@@ -1,5 +1,5 @@
 import { Loader2, X } from "lucide-react";
-import { type KeyboardEvent, type ReactNode, useEffect, useRef } from "react";
+import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { useMediaQuery } from "../hooks/useMediaQuery";
 import { useAdminInvites, useClubAdmins } from "../hooks/usePlatformClubs";
 import type { AdminInviteResult, ClubAdminListItem, PlatformClub } from "../lib/api";
@@ -8,6 +8,7 @@ import { formatDay } from "../lib/formatDay";
 import { ClubStatusBadge } from "./ClubStatusBadge";
 import { GhlConnection } from "./GhlConnection";
 import { InviteAdminForm } from "./InviteAdminForm";
+import { RemoveClubAdmin } from "./RemoveClubAdmin";
 import { RegistrationEvents } from "./RegistrationEvents";
 import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
@@ -115,7 +116,7 @@ const ClubDetails = ({
       <h3 id="club-admins-title" className="text-support font-medium text-muted-foreground">
         Admins
       </h3>
-      <AdminList clubId={club.id} />
+      <AdminList key={club.id} clubId={club.id} clubName={club.name} />
     </section>
 
     <GhlConnection key={club.id} club={club} />
@@ -137,7 +138,8 @@ const Fact = ({ label, value }: { label: string; value: string }) => (
   </div>
 );
 
-const AdminList = ({ clubId }: { clubId: string }) => {
+const AdminList = ({ clubId, clubName }: { clubId: string; clubName: string }) => {
+  const [toRemove, setToRemove] = useState<ClubAdminListItem | null>(null);
   const adminsQuery = useClubAdmins(clubId);
   const admins = adminsQuery.data;
 
@@ -170,38 +172,54 @@ const AdminList = ({ clubId }: { clubId: string }) => {
   }
 
   return (
-    <ul className="mt-1">
-      {admins.map((admin) => (
-        <AdminRow key={admin.id} clubId={clubId} admin={admin} />
-      ))}
-    </ul>
+    <>
+      <ul className="mt-1">
+        {admins.map((admin) => (
+          <AdminRow key={admin.id} clubId={clubId} admin={admin} onRemove={() => setToRemove(admin)} />
+        ))}
+      </ul>
+      {toRemove ? (
+        <RemoveClubAdmin
+          clubId={clubId}
+          clubName={clubName}
+          admin={toRemove}
+          isOnlyActiveAdmin={toRemove.isActive && !admins.some(({ id, isActive }) => isActive && id !== toRemove.id)}
+          onClose={() => setToRemove(null)}
+        />
+      ) : null}
+    </>
   );
 };
 
-const AdminRow = ({ clubId, admin }: { clubId: string; admin: ClubAdminListItem }) => {
+const AdminRow = ({ clubId, admin, onRemove }: { clubId: string; admin: ClubAdminListItem; onRemove: () => void }) => {
   const { resend } = useAdminInvites();
 
   return (
-    <li className="flex items-center justify-between gap-3 py-2">
-      <div className="min-w-0">
+    <li className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 py-2">
+      <div className="min-w-0 max-w-full">
         <p className="break-words text-sm">{admin.name}</p>
         <p className="break-words text-support text-muted-foreground">{admin.email}</p>
       </div>
-      {admin.isActive ? (
-        <Button
-          variant="outline"
-          size="sm"
-          className="shrink-0"
-          aria-label={`Resend invite to ${admin.name}`}
-          disabled={resend.isPending}
-          onClick={() => resend.mutate({ clubId, admin })}
-        >
-          {resend.isPending ? <Loader2 className="animate-spin" aria-hidden="true" /> : null}
-          Resend invite
+      <div className="flex items-center gap-2">
+        {admin.isActive ? (
+          <Button
+            variant="outline"
+            size="sm"
+            className="shrink-0"
+            aria-label={`Resend invite to ${admin.name}`}
+            disabled={resend.isPending}
+            onClick={() => resend.mutate({ clubId, admin })}
+          >
+            {resend.isPending ? <Loader2 className="animate-spin" aria-hidden="true" /> : null}
+            Resend invite
+          </Button>
+        ) : (
+          <Badge variant="neutral">Inactive</Badge>
+        )}
+        <Button variant="outline" size="sm" className="shrink-0" aria-label={`Remove ${admin.name}`} onClick={onRemove}>
+          Remove
         </Button>
-      ) : (
-        <Badge variant="neutral">Inactive</Badge>
-      )}
+      </div>
     </li>
   );
 };

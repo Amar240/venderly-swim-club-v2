@@ -37,6 +37,25 @@ export const describePlatformError = (error: unknown): string => {
   return SERVER_PROBLEM;
 };
 
+/** The server's own sentence, for refusals it words for the person reading them. */
+const getServerMessage = (error: unknown): string | undefined =>
+  axios.isAxiosError<{ error?: { message?: string } }>(error) ? error.response?.data?.error?.message : undefined;
+
+/** Says why the Venderly team could not be loaded or changed, and what to do next. */
+export const describeTeamError = (error: unknown): string => {
+  const status = axios.isAxiosError(error) ? error.response?.status : undefined;
+  // Only the server knows which club uses an email, or which limit was reached.
+  if (status === 409 || status === 429) return getServerMessage(error) ?? SERVER_PROBLEM;
+  if (status === 404) return "This person is no longer on the team. Close this to see the latest list.";
+  if (status === 403) return "Your account can no longer manage the team. Sign out, then sign in again.";
+  return describePlatformError(error);
+};
+
+/** Says why a club admin was not removed, and what to do next. */
+export const describeRemoveAdminError = (error: unknown): string =>
+  (["ADMIN_ALREADY_SWITCHED_OFF", "USE_TEAM_PAGE"].includes(getErrorCode(error) ?? "") && getServerMessage(error)) ||
+  describePlatformError(error);
+
 const getStatus = (error: unknown): number | undefined =>
   axios.isAxiosError(error) ? error.response?.status : undefined;
 

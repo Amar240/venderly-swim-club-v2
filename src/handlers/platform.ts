@@ -9,6 +9,7 @@ import { REGISTRATION_ENDPOINT } from "../lib/webhookEventLog";
 import { createWebhookSecret, hashWebhookSecret } from "../lib/webhookSecret";
 import { HttpError } from "../middleware/errorHandler";
 import type { StaffResponse } from "../middleware/jwtAuth";
+import { removeClubAdmin } from "../services/clubAdminRemoval";
 import { processRegistrationEvent } from "../services/registrationIntake";
 
 const RESEND_ACTION = "club.admin_invite_resend";
@@ -17,7 +18,7 @@ const MAX_RESENDS_PER_WINDOW = 3;
 const RESEND_WINDOW_MS = 60 * 60 * 1000;
 const REGISTRATION_EVENTS_SHOWN = 20;
 
-const nameSchema = (label: string) =>
+export const nameSchema = (label: string) =>
   z
     .string()
     .trim()
@@ -52,6 +53,8 @@ const updateClubSchema = z.object({ ghlLocationId: ghlLocationIdSchema.nullable(
 
 const clubParamsSchema = z.object({ id: z.string().min(1) });
 const clubAdminParamsSchema = clubParamsSchema.extend({ staffId: z.string().min(1) });
+
+const removeAdminSchema = z.object({ removeLastAdmin: z.boolean().default(false) }).default({});
 
 const clubEventParamsSchema = clubParamsSchema.extend({ eventId: z.string().min(1) });
 
@@ -368,6 +371,19 @@ export const resendAdminInvite: RequestHandler = async (req, res, next) => {
     }
 
     res.json({ status: "ok", data: { admin, inviteSent } });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/** Removes a club admin. The answer says whether the account was deleted, which frees its email, or switched off. */
+export const removeAdmin: RequestHandler = async (req, res, next) => {
+  try {
+    const actorStaffId = (res as StaffResponse).locals.staff.id;
+    const { id: clubId, staffId } = clubAdminParamsSchema.parse(req.params);
+    const { removeLastAdmin } = removeAdminSchema.parse(req.body);
+    const outcome = await removeClubAdmin({ actorStaffId, clubId, staffId, mayRemoveLastAdmin: removeLastAdmin });
+    res.json({ status: "ok", data: { outcome } });
   } catch (error) {
     next(error);
   }

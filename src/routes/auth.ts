@@ -4,6 +4,7 @@ import bcrypt from "bcrypt";
 import { z } from "zod";
 import { getDemoStatus, isDemoStaffEmail } from "../lib/demoAccess";
 import { prisma } from "../lib/prisma";
+import { recordSignIn } from "../lib/recordSignIn";
 import { getClientIp, limitFailures, type LimitKey, reserveAttempt } from "../lib/signInLimits";
 import { createDemoRateLimit } from "../middleware/demoRateLimit";
 import { HttpError } from "../middleware/errorHandler";
@@ -96,6 +97,7 @@ authRouter.post("/login", async (req, res, next) => {
     if (!signedIn) throw new HttpError(401, "INVALID_PIN", "Invalid PIN");
 
     const { staff, club, demo } = signedIn;
+    if (!(await recordSignIn(staff.id))) throw new HttpError(401, "INVALID_PIN", "Invalid PIN");
     const signed = signStaffToken(staff, {
       amr: "pin",
       demoAdmin: demo.isDemo,
@@ -140,7 +142,8 @@ const tooManySignInAttempts = (): HttpError =>
 const signInFailed = (): HttpError =>
   new HttpError(401, "SIGN_IN_FAILED", "Sign-in failed. Check what you entered, or start again with a new code.");
 
-const createEmailSession = (staff: SignInStaff, amr: "email_code" | "password+email_code") => {
+const createEmailSession = async (staff: SignInStaff, amr: "email_code" | "password+email_code") => {
+  if (!(await recordSignIn(staff.id))) throw signInFailed();
   const platformAdmin = amr === "password+email_code" && staff.isPlatformAdmin;
   return {
     token: signStaffToken(staff, { amr, platformAdmin }).token,
@@ -186,7 +189,7 @@ authRouter.post("/email/verify", async (req, res, next) => {
 
     const { staff, loginCodeId } = accepted;
     if (!staff.isPlatformAdmin) {
-      res.json({ status: "ok", data: createEmailSession(staff, "email_code") });
+      res.json({ status: "ok", data: await createEmailSession(staff, "email_code") });
       return;
     }
 
@@ -213,7 +216,7 @@ authRouter.post("/password/verify", async (req, res, next) => {
     );
     if (!staff) throw signInFailed();
 
-    res.json({ status: "ok", data: createEmailSession(staff, "password+email_code") });
+    res.json({ status: "ok", data: await createEmailSession(staff, "password+email_code") });
   } catch (error) {
     next(error);
   }
@@ -226,7 +229,7 @@ authRouter.post("/password/setup", async (req, res, next) => {
     const staff = setup && (await setFirstAccountPassword(setup.staffId, newPassword));
     if (!staff) throw signInFailed();
 
-    res.json({ status: "ok", data: createEmailSession(staff, "password+email_code") });
+    res.json({ status: "ok", data: await createEmailSession(staff, "password+email_code") });
   } catch (error) {
     next(error);
   }

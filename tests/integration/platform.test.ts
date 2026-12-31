@@ -49,7 +49,7 @@ describe("Platform clubs API (integration)", () => {
     await resetDb();
     homeClubId = (await seedClub()).id;
     const platformAdmin = await seedStaff({ clubId: homeClubId, name: "Sam Host", email: "sam@example.com", role: "ADMIN" });
-    await prisma.staff.update({ where: { id: platformAdmin.id }, data: { isPlatformAdmin: true } });
+    await prisma.staff.update({ where: { id: platformAdmin.id }, data: { isPlatformAdmin: true, accountPasswordHash: "set" } });
     platformAdminId = platformAdmin.id;
     platformToken = signStaffToken(platformAdmin, { platformAdmin: true, amr: "password+email_code" }).token;
     clubAdminToken = loginToken(await seedStaff({ clubId: homeClubId, email: "club@example.com", pin: "202658", role: "ADMIN" }));
@@ -70,6 +70,7 @@ describe("Platform clubs API (integration)", () => {
     ["get", "/clubs/any/admins"],
     ["post", "/clubs/any/admins"],
     ["post", "/clubs/any/admins/any/resend-invite"],
+    ["post", "/clubs/any/admins/any/remove"],
     ["post", "/clubs/any/webhook-secret"],
     ["get", "/clubs/any/registration-events"],
     ["get", "/clubs/any/registration-events/any"],
@@ -137,6 +138,7 @@ describe("Platform clubs API (integration)", () => {
       await call("get", `/clubs/${internal.id}/admins`),
       await call("post", `/clubs/${internal.id}/admins`, { adminName: "Pat Lee", adminEmail: "pat@example.com" }),
       await call("post", `/clubs/${internal.id}/admins/${colleague.id}/resend-invite`),
+      await call("post", `/clubs/${internal.id}/admins/${colleague.id}/remove`),
       await call("post", `/clubs/${internal.id}/webhook-secret`),
       await call("get", `/clubs/${internal.id}/registration-events`),
       await call("get", `/clubs/${internal.id}/registration-events/${event.id}`),
@@ -503,11 +505,11 @@ describe("Platform clubs API (integration)", () => {
     });
   });
 
-  it("refuses a platform admin whose home club has been closed", async () => {
+  it("ends the session of a platform admin whose home club has been closed", async () => {
     expect((await call("get", "/clubs")).status).toBe(200);
     await prisma.club.update({ where: { id: homeClubId }, data: { isActive: false } });
 
-    expect((await call("get", "/clubs")).status).toBe(403);
+    expect((await call("get", "/clubs")).status).toBe(401);
   });
 
   it("does not resend to an admin of a different club or an inactive admin", async () => {

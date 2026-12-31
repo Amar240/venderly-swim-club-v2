@@ -5,6 +5,7 @@ import { getActiveDemoProspect } from "../lib/demoAccess";
 import { prisma } from "../lib/prisma";
 import { resetSampleDemoActivity } from "../lib/sampleDemoActivity";
 import { generateUniqueStaffPin } from "../lib/staffPins";
+import { recordSignIn } from "../lib/recordSignIn";
 import { signStaffToken, toSessionClub } from "../lib/staffTokens";
 import { HttpError } from "../middleware/errorHandler";
 import { createDemoRateLimit } from "../middleware/demoRateLimit";
@@ -108,6 +109,10 @@ demoAdminSessionRouter.post("/:clubId/admin-session", sessionRateLimit, async (r
 
     if (!staff) {
       throw new HttpError(409, "DEMO_STAFF_EMAIL_TAKEN", "A unique demo staff email could not be created");
+    }
+
+    if (!(await recordSignIn(staff.id))) {
+      throw new HttpError(404, "DEMO_NOT_FOUND", "Demo club was not found or has expired");
     }
 
     const signed = signStaffToken(staff, {

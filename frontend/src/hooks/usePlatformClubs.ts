@@ -11,6 +11,7 @@ import {
   listRegistrationEvents,
   type PlatformClub,
   processRegistrationEvent,
+  removeClubAdmin,
   removeGhlToken,
   resendAdminInvite,
   setGhlLocationId,
@@ -123,6 +124,20 @@ export const useFetchTestPayments = (clubId: string) =>
     mutationFn: (contactId: string) => fetchTestPayments(clubId, contactId),
     gcTime: 0 // Forget the payments as soon as the dialog closes.
   });
+
+export const useRemoveClubAdmin = (clubId: string) => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ admin, removeLastAdmin }: { admin: ClubAdmin; removeLastAdmin: boolean }) =>
+      removeClubAdmin(clubId, admin.id, removeLastAdmin),
+    onSuccess: (outcome, { admin }) => {
+      if (outcome === "deleted") toast.success(`${admin.name} was removed. ${admin.email} can be used again.`);
+      else toast.success(`${admin.name} was switched off. The account has history, so ${admin.email} stays in use.`);
+    },
+    // After an error too: the list may have been out of date. The key covers the clubs' staff counts.
+    onSettled: () => queryClient.invalidateQueries({ queryKey: PLATFORM_CLUBS_KEY })
+  });
+};
 
 type ResendInput = { clubId: string; admin: ClubAdmin };
 type InviteOutcome = AdminInviteResult & { clubId: string; done: string };

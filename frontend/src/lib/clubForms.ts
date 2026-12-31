@@ -15,6 +15,13 @@ export const inviteAdminSchema = z.object({
   adminEmail: z.string().trim().toLowerCase().email("Enter a full email address, like name@example.com.")
 });
 
+export const inviteTeamMemberSchema = z.object({
+  name: nameSchema("the name"),
+  email: inviteAdminSchema.shape.adminEmail
+});
+
+export type InviteTeamMemberValues = z.infer<typeof inviteTeamMemberSchema>;
+
 export const createClubSchema = inviteAdminSchema.extend({
   name: nameSchema("the club name"),
   slug: z

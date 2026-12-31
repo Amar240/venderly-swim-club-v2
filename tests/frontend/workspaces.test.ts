@@ -47,9 +47,15 @@ describe("club dashboard menu", () => {
 });
 
 describe("Venderly menu", () => {
-  it("has only Clubs, with its count", () => {
+  it("has Clubs, with its count, and Team under it", () => {
     expect(getPlatformNavGroups(platformAdmin, 3)).toEqual([
-      { label: "Manage", items: [{ label: "Clubs", to: "/platform/clubs", count: { value: 3, unit: "clubs" } }] }
+      {
+        label: "Manage",
+        items: [
+          { label: "Clubs", to: "/platform/clubs", count: { value: 3, unit: "clubs" } },
+          { label: "Team", to: "/platform/team" }
+        ]
+      }
     ]);
   });
 

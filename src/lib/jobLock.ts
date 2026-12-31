@@ -1,7 +1,7 @@
 import { logger } from "./logger";
 import { prisma } from "./prisma";
 
-/** One number for each job, so jobs due at the same minute do not stop each other. 720_301 is platformBootstrap's. */
+/** One number for each job, so jobs due at the same minute do not stop each other. 720_301 is platformBootstrap's, 720_306 is platformTeam's. */
 export const JOB_LOCKS = {
   paymentConfirmation: 720_302,
   autoSignout: 720_303,

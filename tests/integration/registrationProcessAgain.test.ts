@@ -45,7 +45,7 @@ describe("Process a stored registration again (integration)", () => {
     await resetDb();
     clubId = (await seedClub()).id;
     const admin = await seedStaff({ clubId, email: "sam@example.com", role: "ADMIN" });
-    await prisma.staff.update({ where: { id: admin.id }, data: { isPlatformAdmin: true } });
+    await prisma.staff.update({ where: { id: admin.id }, data: { isPlatformAdmin: true, accountPasswordHash: "set" } });
     platformAdminId = admin.id;
     platformToken = signStaffToken(admin, { platformAdmin: true, amr: "password+email_code" }).token;
   });

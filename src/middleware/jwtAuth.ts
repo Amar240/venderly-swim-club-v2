@@ -1,6 +1,7 @@
 import type { NextFunction, RequestHandler, Response } from "express";
 import jwt from "jsonwebtoken";
 import { z } from "zod";
+import { prisma } from "../lib/prisma";
 import { isDemoActive, isDemoStaffEmail } from "../lib/demoAccess";
 import { HttpError } from "./errorHandler";
 import type { AuthenticatedStaff, JwtPayload } from "../types";
@@ -26,11 +27,23 @@ export type StaffResponse<TBody = unknown> = Response<TBody, StaffLocals>;
 
 const invalidToken = (): HttpError => new HttpError(401, "INVALID_AUTH_TOKEN", "Invalid bearer token");
 
-/** A demo can end before its token does, so the database decides. */
-const continueWhileDemoIsActive = async (clubId: string, next: NextFunction): Promise<void> => {
+/**
+ * False once a Venderly admin was removed. Someone removed and invited again has no password yet,
+ * so a session from before that stays ended too.
+ */
+const isActivePlatformAdmin = async (staffId: string): Promise<boolean> => {
+  const staff = await prisma.staff.findUnique({
+    where: { id: staffId },
+    select: { isActive: true, isPlatformAdmin: true, accountPasswordHash: true, club: { select: { isActive: true } } }
+  });
+  return Boolean(staff?.isActive && staff.isPlatformAdmin && staff.accountPasswordHash && staff.club.isActive);
+};
+
+/** A token can outlive what it was given for, so the database decides. */
+const continueWhile = async (isStillValid: () => Promise<boolean>, next: NextFunction): Promise<void> => {
   let error: unknown;
   try {
-    if (!(await isDemoActive(clubId))) error = invalidToken();
+    if (!(await isStillValid())) error = invalidToken();
   } catch (caught) {
     error = caught;
   }
@@ -77,7 +90,12 @@ export const jwtAuth: RequestHandler = (req, res, next) => {
   };
 
   if (payload.demoAdmin || isDemoStaffEmail(payload.email)) {
-    void continueWhileDemoIsActive(payload.clubId, next);
+    void continueWhile(() => isDemoActive(payload.clubId), next);
+    return;
+  }
+
+  if (payload.platformAdmin) {
+    void continueWhile(() => isActivePlatformAdmin(payload.sub), next);
     return;
   }
 

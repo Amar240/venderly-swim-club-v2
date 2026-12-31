@@ -5,6 +5,7 @@ export type NavGroup = { label: string; items: NavItem[] };
 
 export const CLUB_HOME = "/dashboard";
 export const PLATFORM_HOME = "/platform/clubs";
+export const PLATFORM_TEAM = "/platform/team";
 export const PRICING_SETTINGS = "/settings/pricing";
 
 type Role = Pick<StaffSession, "role" | "demoAdmin" | "platformAdmin">;
@@ -78,5 +79,13 @@ export const getClubNavGroups = (staff: Role | null, householdCount?: number): N
 /** The Venderly workspace's menu. Empty for everyone except Venderly staff. */
 export const getPlatformNavGroups = (staff: Role | null, clubCount?: number): NavGroup[] =>
   staff?.platformAdmin
-    ? [{ label: "Manage", items: [{ label: "Clubs", to: PLATFORM_HOME, count: countOf(clubCount, "clubs") }] }]
+    ? [
+        {
+          label: "Manage",
+          items: [
+            { label: "Clubs", to: PLATFORM_HOME, count: countOf(clubCount, "clubs") },
+            { label: "Team", to: PLATFORM_TEAM }
+          ]
+        }
+      ]
     : [];

@@ -11,7 +11,7 @@ vi.mock("../../src/lib/mailer", async (importOriginal) => ({
 }));
 vi.mock("../../src/lib/logger", () => ({ logger: loggerMock }));
 
-import { buildAdminInviteEmail, sendAdminInvite } from "../../src/lib/adminInvite";
+import { buildAdminInviteEmail, buildTeamInviteEmail, sendAdminInvite } from "../../src/lib/adminInvite";
 
 const invite = {
   staffId: "staff_1",
@@ -71,5 +71,18 @@ describe("admin invite email", () => {
     await expect(sendAdminInvite(invite)).resolves.toBe(false);
     expect(sendMailMock).not.toHaveBeenCalled();
     expect(loggerMock.error).toHaveBeenCalledWith("Admin invite email failed", { staffId: "staff_1", reason });
+  });
+});
+
+describe("buildTeamInviteEmail", () => {
+  it("says what the access allows, how to sign in, and escapes names", () => {
+    vi.stubEnv("DASHBOARD_URL", "https://sandbox.example.com");
+    const mail = buildTeamInviteEmail({ staffId: "1", name: "Ryan", email: "ryan@example.com", inviterName: "<b>Sam</b>" });
+    vi.unstubAllEnvs();
+
+    expect(mail).toMatchObject({ to: "ryan@example.com", subject: "You're invited to the Venderly team" });
+    expect(mail.text).toContain("can read registrations for every club");
+    expect(mail.text).toContain("You will create a password the first time:\nhttps://sandbox.example.com/login");
+    expect(mail.html).toContain("&lt;b&gt;Sam&lt;/b&gt;");
   });
 });

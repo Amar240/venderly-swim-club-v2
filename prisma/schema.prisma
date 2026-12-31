@@ -132,6 +132,8 @@ model Staff {
   role           StaffRole      @default(STAFF)
   isActive       Boolean        @default(true) @map("is_active")
   isPlatformAdmin Boolean       @default(false) @map("is_platform_admin")
+  /// Null when they never signed in, or not since this was first saved.
+  lastSignInAt   DateTime?      @map("last_sign_in_at")
   createdAt      DateTime       @default(now()) @map("created_at")
   updatedAt      DateTime       @updatedAt @map("updated_at")
   club           Club           @relation(fields: [clubId], references: [id], onDelete: Cascade)

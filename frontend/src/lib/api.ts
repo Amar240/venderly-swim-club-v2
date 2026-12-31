@@ -623,6 +623,58 @@ export const resendAdminInvite = async (clubId: string, staffId: string): Promis
   return response.data.data;
 };
 
+export type AdminRemovalOutcome = "deleted" | "switched_off";
+
+export const removeClubAdmin = async (
+  clubId: string,
+  staffId: string,
+  removeLastAdmin: boolean
+): Promise<AdminRemovalOutcome> => {
+  const response = await api.post<{ data: { outcome: AdminRemovalOutcome } }>(
+    `/platform/clubs/${clubId}/admins/${staffId}/remove`,
+    { removeLastAdmin }
+  );
+  return response.data.data.outcome;
+};
+
+/** A Venderly admin. */
+export interface TeamMember {
+  id: string;
+  name: string;
+  email: string;
+  /** "invited" until they create their password. */
+  status: "active" | "invited";
+  addedAt: string;
+  /** Null for the first admin, who was made when the server was set up. */
+  addedBy: string | null;
+  lastSignInAt: string | null;
+}
+
+export interface TeamInviteResult {
+  member: Pick<TeamMember, "id" | "name" | "email">;
+  /** False when the person was saved but the email could not be sent. */
+  inviteSent: boolean;
+}
+
+export const listTeam = async (): Promise<TeamMember[]> => {
+  const response = await api.get<{ data: { team: TeamMember[] } }>("/platform/team");
+  return response.data.data.team;
+};
+
+export const inviteTeamMember = async (input: { name: string; email: string }): Promise<TeamInviteResult> => {
+  const response = await api.post<{ data: TeamInviteResult }>("/platform/team/invites", input);
+  return response.data.data;
+};
+
+export const resendTeamInvite = async (staffId: string): Promise<TeamInviteResult> => {
+  const response = await api.post<{ data: TeamInviteResult }>(`/platform/team/${staffId}/resend-invite`);
+  return response.data.data;
+};
+
+export const removeTeamMember = async (staffId: string): Promise<void> => {
+  await api.post(`/platform/team/${staffId}/remove`);
+};
+
 export const postManualCheckin = async (personId: string, numGuests = 0): Promise<ManualCheckinResponse> => {
   const response = await api.post<ManualCheckinResponse>("/dashboard/checkin/manual", { personId, numGuests });
   return response.data;

@@ -1,6 +1,10 @@
 import type { NextFunction, Request } from "express";
 import jwt from "jsonwebtoken";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const { findStaff } = vi.hoisted(() => ({ findStaff: vi.fn() }));
+vi.mock("../../src/lib/prisma", () => ({ prisma: { staff: { findUnique: findStaff } } }));
+
 import { HttpError } from "../../src/middleware/errorHandler";
 import { jwtAuth } from "../../src/middleware/jwtAuth";
 
@@ -47,7 +51,42 @@ describe("jwtAuth", () => {
     expect(next).toHaveBeenCalledWith();
   });
 
-  it("exposes platformAdmin when the token carries the claim", () => {
+  const activeVenderlyAdmin = { isActive: true, isPlatformAdmin: true, accountPasswordHash: "hash", club: { isActive: true } };
+
+  it("reads the database for a Venderly admin only", async () => {
+    findStaff.mockReset().mockResolvedValue(activeVenderlyAdmin);
+    const claims = { sub: "staff_1", clubId: "club_1", email: "staff@example.com", role: "ADMIN" };
+    const run = async (extra: object) => {
+      const next = vi.fn();
+      jwtAuth(makeReq(`Bearer ${jwt.sign({ ...claims, ...extra }, "test-secret")}`), makeRes() as never, next);
+      await vi.waitFor(() => expect(next).toHaveBeenCalledTimes(1));
+    };
+    await run({});
+    expect(findStaff).not.toHaveBeenCalled();
+    await run({ platformAdmin: true });
+    expect(findStaff).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ["removed", { ...activeVenderlyAdmin, isActive: false }],
+    ["without the flag", { ...activeVenderlyAdmin, isPlatformAdmin: false }],
+    ["invited again and without a password yet", { ...activeVenderlyAdmin, accountPasswordHash: null }],
+    ["in a closed club", { ...activeVenderlyAdmin, club: { isActive: false } }],
+    ["deleted", null]
+  ])("ends the session of a Venderly admin who is %s", async (_state, row) => {
+    findStaff.mockResolvedValue(row);
+    const token = jwt.sign(
+      { sub: "staff_1", clubId: "club_1", email: "staff@example.com", role: "ADMIN", platformAdmin: true },
+      "test-secret"
+    );
+    const next = vi.fn();
+    jwtAuth(makeReq(`Bearer ${token}`), makeRes() as never, next);
+    await vi.waitFor(() => expect(next).toHaveBeenCalledTimes(1));
+    expect(next.mock.calls[0]?.[0]).toMatchObject({ statusCode: 401, code: "INVALID_AUTH_TOKEN" });
+  });
+
+  it("exposes platformAdmin when the token carries the claim", async () => {
+    findStaff.mockResolvedValue(activeVenderlyAdmin);
     const token = jwt.sign(
       { sub: "staff_1", clubId: "club_1", email: "staff@example.com", role: "ADMIN", platformAdmin: true },
       "test-secret"
@@ -58,7 +97,7 @@ describe("jwtAuth", () => {
     jwtAuth(makeReq(`Bearer ${token}`), res as never, next);
 
     expect(res.locals).toMatchObject({ staff: { id: "staff_1", role: "ADMIN", platformAdmin: true } });
-    expect(next).toHaveBeenCalledWith();
+    await vi.waitFor(() => expect(next).toHaveBeenCalledWith());
   });
 
   it("leaves platformAdmin unset for an admin token without the claim", () => {

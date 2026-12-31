@@ -9,6 +9,8 @@ export type AdminInvite = {
   inviterName: string;
 };
 
+export type TeamInvitation = { staffId: string; name: string; email: string; inviterName: string };
+
 const escapeHtml = (value: string): string =>
   value
     .replaceAll("&", "&amp;")
@@ -25,16 +27,15 @@ const getLoginUrl = (): string => {
   return new URL("/login", baseUrl).toString();
 };
 
-export const buildAdminInviteEmail = (invite: AdminInvite): Mail => {
+type InviteText = { to: string; name: string; subject: string; invitation: string; about: string; instruction: string };
+
+const buildInviteEmail = ({ to, name, subject, invitation, about, instruction }: InviteText): Mail => {
   const loginUrl = getLoginUrl();
-  const greeting = `Hi ${invite.adminName},`;
-  const invitation = `${invite.inviterName} invited you to manage ${invite.clubName} on Splash Manager.`;
-  const about = "Splash Manager helps swim clubs run memberships, check-ins and guest passes.";
-  const instruction = "Sign in with this email address:";
+  const greeting = `Hi ${name},`;
 
   return {
-    to: invite.adminEmail,
-    subject: `You're invited to manage ${invite.clubName}`,
+    to,
+    subject,
     text: [greeting, "", invitation, about, "", instruction, loginUrl].join("\n"),
     html: [
       `<p>${escapeHtml(greeting)}</p>`,
@@ -44,16 +45,42 @@ export const buildAdminInviteEmail = (invite: AdminInvite): Mail => {
   };
 };
 
-/** Reports failure instead of throwing, because the club and admin already exist by now. */
-export const sendAdminInvite = async (invite: AdminInvite): Promise<boolean> => {
+export const buildAdminInviteEmail = (invite: AdminInvite): Mail =>
+  buildInviteEmail({
+    to: invite.adminEmail,
+    name: invite.adminName,
+    subject: `You're invited to manage ${invite.clubName}`,
+    invitation: `${invite.inviterName} invited you to manage ${invite.clubName} on Splash Manager.`,
+    about: "Splash Manager helps swim clubs run memberships, check-ins and guest passes.",
+    instruction: "Sign in with this email address:"
+  });
+
+export const buildTeamInviteEmail = (invite: TeamInvitation): Mail =>
+  buildInviteEmail({
+    to: invite.email,
+    name: invite.name,
+    subject: "You're invited to the Venderly team",
+    invitation: `${invite.inviterName} invited you to be a Venderly admin on Splash Manager.`,
+    about: "Venderly admins create clubs, connect them to GoHighLevel and can read registrations for every club.",
+    instruction: "Sign in with this email address. You will create a password the first time:"
+  });
+
+/** Reports failure instead of throwing, because the account already exists by now. */
+const sendInvite = async (staffId: string, buildEmail: () => Mail): Promise<boolean> => {
   try {
-    await sendMail(buildAdminInviteEmail(invite));
+    await sendMail(buildEmail());
     return true;
   } catch (error) {
     // SES error messages can contain email addresses, so log only the error type.
     const reason =
       error instanceof MailerConfigError ? error.message : error instanceof Error ? error.name : "Unknown error";
-    logger.error("Admin invite email failed", { staffId: invite.staffId, reason });
+    logger.error("Admin invite email failed", { staffId, reason });
     return false;
   }
 };
+
+export const sendAdminInvite = (invite: AdminInvite): Promise<boolean> =>
+  sendInvite(invite.staffId, () => buildAdminInviteEmail(invite));
+
+export const sendTeamInvite = (invite: TeamInvitation): Promise<boolean> =>
+  sendInvite(invite.staffId, () => buildTeamInviteEmail(invite));

@@ -84,7 +84,7 @@ describe("GoHighLevel token API (integration)", () => {
     await resetDb();
     clubId = (await seedClub()).id;
     const admin = await seedStaff({ clubId, name: "Sam Host", email: "sam@example.com", role: "ADMIN" });
-    await prisma.staff.update({ where: { id: admin.id }, data: { isPlatformAdmin: true } });
+    await prisma.staff.update({ where: { id: admin.id }, data: { isPlatformAdmin: true, accountPasswordHash: "set" } });
     adminId = admin.id;
     platformToken = signStaffToken(admin, { platformAdmin: true, amr: "password+email_code" }).token;
     clubAdminToken = loginToken(await seedStaff({ clubId, email: "club@example.com", pin: "202658", role: "ADMIN" }));

@@ -17,6 +17,7 @@ import { grantPasses, voidPass } from "../handlers/guestPasses";
 import { listPasses, preparePassRoute, replacePersonPass } from "../handlers/passes";
 import { checkRegistrationPayment, listRegistrationsToReview, settleRegistration } from "../handlers/registrationReview";
 import { adminAuth } from "../middleware/adminAuth";
+import { blockInternalClubStaffChanges } from "../middleware/internalClubGuard";
 import { jwtAuth } from "../middleware/jwtAuth";
 import { blockDemoFeature } from "../middleware/demoFeatureGuard";
 
@@ -42,6 +43,7 @@ export const createAdminRouter = ({ hostsManyClubs }: { hostsManyClubs: boolean 
   router.post("/guest-passes/:id/void", voidPass);
 
   router.use(["/staff", "/settings", "/webhooks"], blockDemoFeature);
+  router.use("/staff", blockInternalClubStaffChanges);
   router.get("/staff", listStaff);
   router.post("/staff", createStaff);
   router.patch("/staff/:id", updateStaff);

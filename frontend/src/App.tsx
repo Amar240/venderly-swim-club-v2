@@ -25,6 +25,7 @@ import { Landing } from "./pages/Landing";
 import { Login } from "./pages/Login";
 import { Members } from "./pages/Members";
 import { PlatformClubs } from "./pages/PlatformClubs";
+import { PlatformTeam } from "./pages/PlatformTeam";
 import { PricingSettings } from "./pages/PricingSettings";
 
 const Reports = lazy(() => import("./pages/Reports").then((module) => ({ default: module.Reports })));
@@ -187,6 +188,7 @@ const AppRoutes = () => (
         }
       >
         <Route path="/platform/clubs" element={<PlatformClubs />} />
+        <Route path="/platform/team" element={<PlatformTeam />} />
       </Route>
       <Route path="*" element={<RootRedirect />} />
     </Routes>
