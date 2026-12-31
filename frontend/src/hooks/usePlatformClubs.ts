@@ -10,8 +10,11 @@ import {
   listRegistrationEvents,
   type PlatformClub,
   processRegistrationEvent,
+  removeGhlToken,
   resendAdminInvite,
-  setGhlLocationId
+  setGhlLocationId,
+  setGhlToken,
+  testGhlToken
 } from "../lib/api";
 import { describePlatformError } from "../lib/apiErrors";
 import { describeRegistrationFailure } from "../lib/registrationFailures";
@@ -78,6 +81,39 @@ export const useCreateWebhookSecret = (clubId: string) => {
     mutationFn: () => createWebhookSecret(clubId),
     gcTime: 0, // Forget the secret as soon as the panel closes.
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: PLATFORM_CLUBS_KEY })
+  });
+};
+
+export const useSetGhlToken = (clubId: string) => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (token: string) => setGhlToken(clubId, token),
+    gcTime: 0, // Forget the token as soon as the dialog closes.
+    onSuccess: () => {
+      toast.success("API token saved.");
+      return queryClient.invalidateQueries({ queryKey: PLATFORM_CLUBS_KEY });
+    }
+  });
+};
+
+export const useRemoveGhlToken = (clubId: string) => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () => removeGhlToken(clubId),
+    onSuccess: () => {
+      toast.success("API token removed.");
+      return queryClient.invalidateQueries({ queryKey: PLATFORM_CLUBS_KEY });
+    }
+  });
+};
+
+/** The results are saved with the club, so refreshing the clubs is what shows them. */
+export const useTestGhlToken = (clubId: string) => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () => testGhlToken(clubId),
+    // After an error too, because someone may have changed or removed the token meanwhile.
+    onSettled: () => queryClient.invalidateQueries({ queryKey: PLATFORM_CLUBS_KEY })
   });
 };
 

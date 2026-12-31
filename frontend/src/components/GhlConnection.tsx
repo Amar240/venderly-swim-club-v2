@@ -6,6 +6,7 @@ import { describePlatformError } from "../lib/apiErrors";
 import { formatDay } from "../lib/formatDay";
 import { CopyField } from "./CopyField";
 import { GhlLocationId } from "./GhlLocationId";
+import { GhlToken } from "./GhlToken";
 import { Alert, AlertDescription } from "./ui/alert";
 import { Button } from "./ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "./ui/dialog";
@@ -74,6 +75,8 @@ export const GhlConnection = ({ club }: { club: PlatformClub }) => {
           {createSecret.isPending ? "Creating secret…" : secretButtonLabel}
         </Button>
       </div>
+
+      <GhlToken club={club} />
 
       <Dialog open={isConfirming} onOpenChange={(open) => !createSecret.isPending && setIsConfirming(open)}>
         <DialogContent

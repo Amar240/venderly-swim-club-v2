@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { removeGhlToken, requireIntegrationKey, setGhlToken, testGhlToken } from "../handlers/ghlToken";
 import {
   createClub,
   getRegistrationEvent,
@@ -28,6 +29,10 @@ platformRouter.get("/clubs/:id/admins", listClubAdmins);
 platformRouter.post("/clubs/:id/admins", inviteClubAdmin);
 platformRouter.post("/clubs/:id/admins/:staffId/resend-invite", resendAdminInvite);
 platformRouter.post("/clubs/:id/webhook-secret", setWebhookSecret);
+platformRouter.use("/clubs/:id/ghl-token", requireIntegrationKey);
+platformRouter.put("/clubs/:id/ghl-token", setGhlToken);
+platformRouter.delete("/clubs/:id/ghl-token", removeGhlToken);
+platformRouter.post("/clubs/:id/ghl-token/test", testGhlToken);
 platformRouter.get("/clubs/:id/registration-events", listRegistrationEvents);
 platformRouter.get("/clubs/:id/registration-events/:eventId", getRegistrationEvent);
 platformRouter.post("/clubs/:id/registration-events/:eventId/process", processRegistrationEventAgain);

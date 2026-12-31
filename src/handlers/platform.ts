@@ -2,6 +2,7 @@ import type { RequestHandler } from "express";
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { sendAdminInvite } from "../lib/adminInvite";
+import { describeGhlToken, GHL_PROVIDER, ghlTokenSelect } from "../lib/ghlToken";
 import { prisma } from "../lib/prisma";
 import { createUnusablePinHash } from "../lib/staffPins";
 import { REGISTRATION_ENDPOINT } from "../lib/webhookEventLog";
@@ -133,6 +134,7 @@ export const listClubs: RequestHandler = async (_req, res, next) => {
         webhookSecretSetAt: true,
         isActive: true,
         createdAt: true,
+        integrations: { where: { provider: GHL_PROVIDER }, select: ghlTokenSelect },
         _count: { select: { staff: true, memberships: true } }
       }
     });
@@ -140,8 +142,9 @@ export const listClubs: RequestHandler = async (_req, res, next) => {
     res.json({
       status: "ok",
       data: {
-        clubs: clubs.map(({ _count, ...club }) => ({
+        clubs: clubs.map(({ _count, integrations, ...club }) => ({
           ...club,
+          ghlToken: describeGhlToken(integrations[0]),
           staffCount: _count.staff,
           membershipCount: _count.memberships
         }))

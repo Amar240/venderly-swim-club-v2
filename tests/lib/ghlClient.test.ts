@@ -1,0 +1,158 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createGhlClient } from "../../src/lib/ghlClient";
+
+const token = "pit-secret-token-for-tests";
+const familyDetails = "family@example.com";
+
+describe("GoHighLevel client", () => {
+  const fetchMock = vi.fn<typeof globalThis.fetch>();
+  const wait = vi.fn<(ms: number) => Promise<void>>();
+  let logLines: string[];
+
+  const client = () => createGhlClient({ token, fetch: fetchMock, wait });
+  const answer = (status: number, headers?: Record<string, string>) =>
+    new Response(JSON.stringify({ email: familyDetails }), { status, headers });
+
+  beforeEach(() => {
+    fetchMock.mockReset();
+    wait.mockReset().mockResolvedValue(undefined);
+    logLines = [];
+    for (const method of ["log", "warn", "error"] as const) {
+      vi.spyOn(console, method).mockImplementation((line: unknown) => void logLines.push(String(line)));
+    }
+  });
+
+  afterEach(() => {
+    // Whatever a test did, neither the token nor anything GoHighLevel sent may reach the log.
+    const log = logLines.join("\n");
+    vi.restoreAllMocks();
+    vi.useRealTimers();
+    expect(log).not.toContain(token);
+    expect(log).not.toContain(familyDetails);
+  });
+
+  it("asks for one transaction with the documented parameters and headers", async () => {
+    fetchMock.mockResolvedValue(answer(200));
+
+    await expect(client().checkTransactions("loc 1")).resolves.toBeUndefined();
+
+    const [url, init] = fetchMock.mock.calls[0] ?? [];
+    expect(url).toBe(
+      "https://services.leadconnectorhq.com/payments/transactions?altId=loc+1&altType=location&limit=1"
+    );
+    const headers = new Headers(init?.headers);
+    expect(headers.get("Version")).toBe("2021-07-28");
+    expect(headers.get("Authorization")).toBe(`Bearer ${token}`);
+    expect(init?.redirect).toBe("manual");
+  });
+
+  it("asks for one form submission with the documented parameters", async () => {
+    fetchMock.mockResolvedValue(answer(200));
+
+    await client().checkFormSubmissions("loc-1");
+
+    expect(fetchMock.mock.calls[0]?.[0]).toBe(
+      "https://services.leadconnectorhq.com/forms/submissions?locationId=loc-1&limit=1"
+    );
+  });
+
+  it.each([200, 401])("throws the body of a %i answer away without reading it", async (status) => {
+    const response = answer(status);
+    const cancel = vi.spyOn(response.body!, "cancel");
+    const reads = (["json", "text", "arrayBuffer"] as const).map((method) => vi.spyOn(response, method));
+    fetchMock.mockResolvedValue(response);
+
+    await client().checkTransactions("loc-1").catch(() => undefined);
+
+    expect(cancel).toHaveBeenCalledOnce();
+    for (const read of reads) expect(read).not.toHaveBeenCalled();
+  });
+
+  it("gives up after 10 seconds", async () => {
+    const timedOut = AbortSignal.abort(new DOMException("Timed out", "TimeoutError"));
+    const timeout = vi.spyOn(AbortSignal, "timeout").mockReturnValue(timedOut);
+    fetchMock.mockImplementation((_url, init) => Promise.reject(init?.signal?.reason));
+
+    await expect(client().checkTransactions("loc-1")).rejects.toMatchObject({ name: "unavailable" });
+
+    expect(timeout).toHaveBeenCalledWith(10_000);
+    expect(fetchMock).toHaveBeenCalledOnce();
+  });
+
+  it("does not log a network error's own words", async () => {
+    fetchMock.mockRejectedValue(new TypeError(`bad header Bearer ${token}`));
+
+    await expect(client().checkTransactions("loc-1")).rejects.toMatchObject({
+      name: "unavailable",
+      message: expect.not.stringContaining(token)
+    });
+  });
+
+  it("waits as long as Retry-After says, then tries again", async () => {
+    fetchMock.mockResolvedValueOnce(answer(429, { "Retry-After": "2" })).mockResolvedValueOnce(answer(200));
+
+    await client().checkTransactions("loc-1");
+
+    expect(wait.mock.calls).toEqual([[2000]]);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(logLines).toEqual([]);
+  });
+
+  it("understands a Retry-After date", async () => {
+    vi.useFakeTimers({ now: new Date("2026-12-31T12:00:00Z") });
+    fetchMock
+      .mockResolvedValueOnce(answer(503, { "Retry-After": "Thu, 31 Dec 2026 12:00:03 GMT" }))
+      .mockResolvedValueOnce(answer(200));
+
+    await client().checkTransactions("loc-1");
+
+    expect(wait.mock.calls).toEqual([[3000]]);
+  });
+
+  it("stops at once when Retry-After is too long to wait for", async () => {
+    fetchMock.mockResolvedValue(answer(429, { "Retry-After": "3600" }));
+
+    await expect(client().checkTransactions("loc-1")).rejects.toMatchObject({ name: "rate_limited" });
+
+    expect(fetchMock).toHaveBeenCalledOnce();
+    expect(wait).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [429, "rate_limited"],
+    [500, "unavailable"],
+    [503, "unavailable"]
+  ])("tries a %i three times with a growing wait, then reports %s", async (status, name) => {
+    fetchMock.mockImplementation(() => Promise.resolve(answer(status)));
+
+    await expect(client().checkTransactions("loc-1")).rejects.toMatchObject({ name });
+
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(wait.mock.calls).toEqual([[500], [1000]]);
+  });
+
+  it.each([
+    [401, "unauthorized"],
+    [403, "missing_scope"],
+    [400, "bad_response"],
+    [404, "bad_response"],
+    [422, "bad_response"],
+    [302, "bad_response"]
+  ])("does not try a %i again, and logs only %s, the path and the status", async (status, name) => {
+    fetchMock.mockResolvedValue(answer(status));
+
+    await expect(client().checkFormSubmissions("loc-1")).rejects.toMatchObject({ name });
+
+    expect(fetchMock).toHaveBeenCalledOnce();
+    expect(logLines.map((line) => JSON.parse(line) as unknown)).toEqual([
+      {
+        level: "warn",
+        message: "GoHighLevel request failed",
+        timestamp: expect.any(String),
+        error: name,
+        path: "/forms/submissions",
+        status
+      }
+    ]);
+  });
+});

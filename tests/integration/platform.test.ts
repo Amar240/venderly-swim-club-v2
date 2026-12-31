@@ -112,6 +112,7 @@ describe("Platform clubs API (integration)", () => {
         slug: "test-club",
         ghlLocationId: expect.any(String),
         webhookSecretSetAt: null,
+        ghlToken: { isSet: false, tokenLast4: null, setAt: null, lastCheckedAt: null, lastCheckResult: null },
         isActive: true,
         createdAt: expect.any(String),
         staffCount: 2,

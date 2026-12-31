@@ -6,11 +6,21 @@ export const getErrorCode = (error: unknown): string | undefined =>
 const UNREACHABLE = "We couldn't reach Splash Manager. Check your connection and try again.";
 const SERVER_PROBLEM = "Something went wrong on our side. Wait a moment, then try again.";
 
+const GHL_TOKEN_ERRORS: Record<string, string> = {
+  INTEGRATIONS_NOT_CONFIGURED: "This server is not set up to store API tokens yet. Ask a developer to set the encryption key.",
+  GHL_TOKEN_NOT_SET: "This club no longer has an API token. Reload the page, then set one.",
+  GHL_LOCATION_NOT_SET: "This club has no location ID. Set the location ID, then test the connection again.",
+  GHL_TOKEN_UNREADABLE: "The saved token can no longer be read. Replace the token, then test the connection again.",
+  GHL_TOKEN_CHANGED: "The token was changed during the test. Test the connection again."
+};
+
 /** Says what went wrong and what to do next, for errors that do not belong to one field. */
 export const describePlatformError = (error: unknown): string => {
   const status = axios.isAxiosError(error) ? error.response?.status : undefined;
   if (status === undefined) return UNREACHABLE;
   if (status === 403) return "Your account can no longer manage clubs. Sign out, then sign in again.";
+  const ghlTokenError = GHL_TOKEN_ERRORS[getErrorCode(error) ?? ""];
+  if (ghlTokenError) return ghlTokenError;
   if (getErrorCode(error) === "REGISTRATION_EVENT_NOT_FOUND") {
     return "It may have been deleted. Close this and reload the page.";
   }

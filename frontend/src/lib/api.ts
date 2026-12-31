@@ -427,12 +427,28 @@ export const postSetupPassword = async (setupToken: string, newPassword: string)
   return response.data.data;
 };
 
+export type GhlCheckResult = "ok" | "missing_scope" | "unauthorized" | "unavailable";
+
+export interface GhlTokenTest {
+  payments: GhlCheckResult;
+  forms: GhlCheckResult;
+}
+
+export interface GhlTokenInfo {
+  isSet: boolean;
+  tokenLast4: string | null;
+  setAt: string | null;
+  lastCheckedAt: string | null;
+  lastCheckResult: GhlTokenTest | null;
+}
+
 export interface PlatformClub {
   id: string;
   name: string;
   slug: string;
   ghlLocationId: string | null;
   webhookSecretSetAt: string | null;
+  ghlToken: GhlTokenInfo;
   isActive: boolean;
   createdAt: string;
   staffCount: number;
@@ -468,7 +484,7 @@ export interface AdminInviteResult {
 }
 
 export interface CreateClubResult extends AdminInviteResult {
-  club: Omit<PlatformClub, "staffCount" | "membershipCount" | "webhookSecretSetAt">;
+  club: Omit<PlatformClub, "staffCount" | "membershipCount" | "webhookSecretSetAt" | "ghlToken">;
 }
 
 export const listClubs = async (): Promise<PlatformClub[]> => {
@@ -501,6 +517,20 @@ export interface NewWebhookSecret {
 /** Replaces any earlier secret. The server never shows this one again. */
 export const createWebhookSecret = async (clubId: string): Promise<NewWebhookSecret> => {
   const response = await api.post<{ data: NewWebhookSecret }>(`/platform/clubs/${clubId}/webhook-secret`);
+  return response.data.data;
+};
+
+/** Replaces any earlier token. The server never sends the token back. */
+export const setGhlToken = async (clubId: string, token: string): Promise<void> => {
+  await api.put(`/platform/clubs/${clubId}/ghl-token`, { token });
+};
+
+export const removeGhlToken = async (clubId: string): Promise<void> => {
+  await api.delete(`/platform/clubs/${clubId}/ghl-token`);
+};
+
+export const testGhlToken = async (clubId: string): Promise<GhlTokenTest> => {
+  const response = await api.post<{ data: GhlTokenTest }>(`/platform/clubs/${clubId}/ghl-token/test`);
   return response.data.data;
 };
 

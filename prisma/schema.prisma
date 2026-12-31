@@ -51,6 +51,7 @@ model Club {
   guestPassPurchases GuestPassPurchase[]
   settings           ClubSettings?
   settingsChanges    ClubSettingsChange[]
+  integrations       ClubIntegration[]
 
   @@map("clubs")
 }
@@ -95,6 +96,27 @@ model ClubSettingsChange {
 
   @@index([clubId, createdAt])
   @@map("club_settings_changes")
+}
+
+/// A club's token for another service, encrypted by src/lib/secretBox.ts.
+model ClubIntegration {
+  id              String    @id @default(uuid())
+  clubId          String    @map("club_id")
+  /// "ghl" for now.
+  provider        String
+  ciphertext      String
+  iv              String
+  authTag         String    @map("auth_tag")
+  keyVersion      Int       @map("key_version")
+  tokenLast4      String    @map("token_last4")
+  setByStaffId    String    @map("set_by_staff_id")
+  setAt           DateTime  @map("set_at")
+  lastCheckedAt   DateTime? @map("last_checked_at")
+  lastCheckResult Json?     @map("last_check_result")
+  club            Club      @relation(fields: [clubId], references: [id], onDelete: Cascade)
+
+  @@unique([clubId, provider])
+  @@map("club_integrations")
 }
 
 model Staff {
