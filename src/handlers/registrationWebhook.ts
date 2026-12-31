@@ -6,6 +6,7 @@ import { REGISTRATION_ENDPOINT, toJsonPayload } from "../lib/webhookEventLog";
 import { webhookSecretMatches } from "../lib/webhookSecret";
 import { HttpError } from "../middleware/errorHandler";
 import { getGhlLocationId } from "../services/clubResolver";
+import { processRegistrationEvent } from "../services/registrationIntake";
 
 const tooManyFailures = (): HttpError =>
   new HttpError(429, "TOO_MANY_ATTEMPTS", "Too many failed attempts. Please wait 15 minutes and try again.");
@@ -33,7 +34,7 @@ const findClubWithSecret = async (
   return club && webhookSecretMatches(secret, club.webhookSecretHash) ? { id: club.id } : null;
 };
 
-/** Records what GoHighLevel sent. It does not create members yet. */
+/** Records what GoHighLevel sent, then turns it into a household. The answer never says how that went. */
 export const receiveRegistration: RequestHandler = async (req, res, next) => {
   try {
     const ip = getClientIp(req);
@@ -44,9 +45,12 @@ export const receiveRegistration: RequestHandler = async (req, res, next) => {
     );
     if (!club) throw new HttpError(401, "INVALID_WEBHOOK_SECRET", "Invalid webhook secret");
 
-    await prisma.webhookEvent.create({
-      data: { clubId: club.id, endpoint: REGISTRATION_ENDPOINT, rawPayload: toJsonPayload(req.body), status: "RECEIVED" }
+    const rawPayload = toJsonPayload(req.body);
+    const { id, receivedAt } = await prisma.webhookEvent.create({
+      data: { clubId: club.id, endpoint: REGISTRATION_ENDPOINT, rawPayload, status: "RECEIVED" },
+      select: { id: true, receivedAt: true }
     });
+    await processRegistrationEvent({ id, clubId: club.id, receivedAt, rawPayload });
 
     res.status(202).json({ status: "ok", data: { received: true } });
   } catch (error) {

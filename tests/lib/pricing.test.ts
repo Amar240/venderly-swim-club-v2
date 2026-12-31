@@ -4,6 +4,7 @@ import {
   findMembershipType,
   type Household,
   isPricingComplete,
+  listPricingProblems,
   normalizeTypeName,
   priceMembership,
   type PricingRules
@@ -93,6 +94,29 @@ describe("priceMembership", () => {
   });
 });
 
+describe("listPricingProblems", () => {
+  it("returns every problem in order, and priceMembership returns the first", () => {
+    const household = { typeName: "Bond year 2", adults: 3, children: 7, babysitters: 2, ownerNow: true };
+    expect(listPricingProblems(rules, household)).toEqual([
+      "too_many_adults",
+      "too_many_children",
+      "too_many_babysitters",
+      "owner_now_not_allowed"
+    ]);
+    expect(priceMembership(rules, household)).toEqual({ problem: "too_many_adults" });
+    expect(listPricingProblems(rules, { ...household, typeName: "Lifetime", adults: 0 })).toEqual([
+      "unknown_type",
+      "no_adult",
+      "too_many_children",
+      "too_many_babysitters"
+    ]);
+  });
+
+  it("is empty for a household that can be priced", () => {
+    expect(listPricingProblems(rules, onePerson)).toEqual([]);
+  });
+});
+
 describe("isPricingComplete", () => {
   it("needs saved settings with at least one membership type", () => {
     expect(isPricingComplete(null)).toBe(false);
@@ -112,6 +136,7 @@ describe("the copy of the rule used by the Pricing page", () => {
               for (const ownerNow of [true, false]) {
                 const household = { typeName, adults, children, babysitters, ownerNow };
                 expect(page.priceMembership(variant, household)).toEqual(priceMembership(variant, household));
+                expect(page.listPricingProblems(variant, household)).toEqual(listPricingProblems(variant, household));
               }
             }
           }

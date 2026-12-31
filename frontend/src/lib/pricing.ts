@@ -44,6 +44,27 @@ export const findMembershipType = (types: MembershipType[], name: string): Membe
 export const isPricingComplete = (settings: Pick<PricingRules, "membershipTypes"> | null): boolean =>
   settings !== null && settings.membershipTypes.length > 0;
 
+/** Every reason a household cannot be priced, in the order of PricingProblem. Empty when it can. */
+export const listPricingProblems = (
+  rules: PricingRules,
+  { typeName, adults, children, babysitters, ownerNow }: Household
+): PricingProblem[] => {
+  // A negative count would quietly lower the price.
+  if (![adults, children, babysitters].every((count) => Number.isInteger(count) && count >= 0)) {
+    throw new RangeError("The numbers of adults, children and babysitters must be whole numbers, 0 or more");
+  }
+  const type = findMembershipType(rules.membershipTypes, typeName);
+  const problems: PricingProblem[] = [];
+  if (!type) problems.push("unknown_type");
+  if (adults < 1) problems.push("no_adult");
+  if (adults > rules.maxAdults) problems.push("too_many_adults");
+  if (children > rules.maxChildren) problems.push("too_many_children");
+  if (babysitters > rules.babysitterLimit) problems.push("too_many_babysitters");
+  // Whether an unknown type allows this cannot be known.
+  if (ownerNow && type && !type.trial) problems.push("owner_now_not_allowed");
+  return problems;
+};
+
 /**
  * Works out what a household pays for a season, the same way the club's sign-up form does. When
  * several problems apply, the first in the order of PricingProblem is returned.
@@ -53,20 +74,13 @@ export const isPricingComplete = (settings: Pick<PricingRules, "membershipTypes"
  */
 export const priceMembership = (
   rules: PricingRules,
-  { typeName, adults, children, babysitters, ownerNow }: Household
+  household: Household
 ): MembershipPrice | { problem: PricingProblem } => {
-  // A negative count would quietly lower the price.
-  if (![adults, children, babysitters].every((count) => Number.isInteger(count) && count >= 0)) {
-    throw new RangeError("The numbers of adults, children and babysitters must be whole numbers, 0 or more");
-  }
-  const type = findMembershipType(rules.membershipTypes, typeName);
-  if (!type) return { problem: "unknown_type" };
-  if (adults < 1) return { problem: "no_adult" };
-  if (adults > rules.maxAdults) return { problem: "too_many_adults" };
-  if (children > rules.maxChildren) return { problem: "too_many_children" };
-  if (babysitters > rules.babysitterLimit) return { problem: "too_many_babysitters" };
-  if (ownerNow && !type.trial) return { problem: "owner_now_not_allowed" };
+  const [problem] = listPricingProblems(rules, household);
+  const type = findMembershipType(rules.membershipTypes, household.typeName);
+  if (problem || !type) return { problem: problem ?? "unknown_type" };
 
+  const { adults, children, babysitters, ownerNow } = household;
   const additionalMembers = adults + children - 1;
   const lines: PriceLine[] = [{ key: "first_member", cents: rules.firstMemberCents }];
   if (additionalMembers > 0) {

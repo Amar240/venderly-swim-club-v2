@@ -142,6 +142,8 @@ model Membership {
   addressPostalCode      String?             @map("address_postal_code")
   addressCountry         String?             @map("address_country")
   submittedAt            DateTime?           @map("submitted_at")
+  /// The season a registration is for. Empty on memberships that did not come from registration intake.
+  seasonYear             Int?                @map("season_year")
   externalOrderId        String?             @map("external_order_id")
   signupIp               String?             @map("signup_ip")
   signupTimezone         String?             @map("signup_timezone")
@@ -161,6 +163,7 @@ model Membership {
   @@unique([clubId, membershipCode])
   @@unique([clubId, externalMembershipId])
   @@unique([clubId, externalOrderId])
+  @@unique([clubId, ghlContactId, seasonYear])
   @@index([clubId, status])
   @@index([clubId, submittedAt])
   @@map("memberships")

@@ -56,7 +56,7 @@ describe("Registration webhook (integration)", () => {
     expect(response.status).toBe(202);
     expect(response.body).toEqual({ status: "ok", data: { received: true } });
     expect(await prisma.webhookEvent.findMany()).toEqual([
-      expect.objectContaining({ clubId, endpoint: "registration", status: "RECEIVED", rawPayload: payload() })
+      expect.objectContaining({ clubId, endpoint: "registration", status: "FAILED", rawPayload: payload() })
     ]);
     expect(await prisma.membership.count()).toBe(0);
   });

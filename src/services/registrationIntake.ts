@@ -1,0 +1,270 @@
+import { Prisma } from "@prisma/client";
+import { withMembershipTypes } from "../handlers/clubSettings";
+import { cleanPhoneNumber } from "../handlers/signup";
+import { logger } from "../lib/logger";
+import {
+  findMembershipType,
+  type Household,
+  isPricingComplete,
+  listPricingProblems,
+  priceMembership,
+  type PricingProblem,
+  type PricingRules
+} from "../lib/pricing";
+import { prisma } from "../lib/prisma";
+import { type MemberList, type MemberName, readMemberList } from "../lib/registrationMembers";
+import { hashRegistration, readRegistration, type Registration } from "../lib/registrationPayload";
+
+export type StoredRegistrationEvent = { id: string; clubId: string; receivedAt: Date; rawPayload: unknown };
+
+type IntakeOutcome = { status: "PROCESSED" } | { status: "FAILED"; reason: string };
+type IntakeSettings = PricingRules & { seasonYear: number; childMaxAge: number };
+type Transaction = Prisma.TransactionClient;
+
+export type ReviewReason =
+  | Exclude<PricingProblem, "unknown_type" | "no_adult">
+  | "unknown_membership_type"
+  | "unreadable_members"
+  | "payer_mismatch"
+  | "count_mismatch"
+  | "child_over_age"
+  | "price_mismatch"
+  | "plan_mismatch"
+  | "submitted_again";
+
+const PROCESSED: IntakeOutcome = { status: "PROCESSED" };
+const failed = (reason: string): IntakeOutcome => ({ status: "FAILED", reason });
+
+const comparableName = ({ firstName, lastName }: MemberName): string =>
+  `${firstName} ${lastName}`.trim().replace(/\s+/g, " ").toLowerCase();
+
+const toHousehold = (registration: Registration, members: MemberList): Household => ({
+  typeName: registration.typeName,
+  ownerNow: registration.ownerNow,
+  ...members.counts
+});
+
+const hasPlanMismatch = ({
+  plan,
+  totalCents,
+  dueTodayCents,
+  schedule,
+  paymentTermsUnreadable
+}: Registration): boolean => {
+  if (paymentTermsUnreadable) return true;
+  if (plan?.toLowerCase() === "pay in full" && dueTodayCents !== null && dueTodayCents !== totalCents) return true;
+  if (schedule.length === 0) return false;
+  return (
+    schedule.reduce((sum, { cents }) => sum + cents, 0) !== totalCents ||
+    (dueTodayCents !== null && schedule[0].cents !== dueTodayCents)
+  );
+};
+
+/** Every reason a person should look at this registration, not only the first. */
+export const collectReviewReasons = (
+  registration: Registration,
+  members: MemberList,
+  settings: IntakeSettings,
+  expectedCents: number | null
+): ReviewReason[] => {
+  const reasons: ReviewReason[] = [];
+  if (members.problems.length > 0) reasons.push("unreadable_members");
+  // The payer is saved from the contact, so a different first adult would otherwise vanish unseen.
+  if (members.payer && comparableName(members.payer) !== comparableName(registration)) reasons.push("payer_mismatch");
+  if (members.counts.adults !== registration.adultCount || members.counts.children !== registration.childCount) {
+    reasons.push("count_mismatch");
+  }
+  for (const problem of listPricingProblems(settings, toHousehold(registration, members))) {
+    if (problem === "unknown_type") reasons.push("unknown_membership_type");
+    // A list without an adult is already unreadable_members.
+    else if (problem !== "no_adult") reasons.push(problem);
+  }
+  if (members.children.some(({ age }) => age > settings.childMaxAge)) reasons.push("child_over_age");
+  if (expectedCents !== null && expectedCents !== registration.totalCents) reasons.push("price_mismatch");
+  if (hasPlanMismatch(registration)) reasons.push("plan_mismatch");
+  return reasons;
+};
+
+const listPeople = (registration: Registration, members: MemberList) => {
+  const payer = {
+    firstName: registration.firstName,
+    lastName: registration.lastName,
+    email: registration.email,
+    phone: cleanPhoneNumber(registration.phone ?? undefined),
+    ghlContactId: registration.contactId,
+    isPrimary: true,
+    relationship: "self"
+  };
+  if (members.problems.length > 0) return [payer];
+
+  return [
+    payer,
+    ...members.otherAdults.map(({ phone, ...name }) => ({
+      ...name,
+      phone: cleanPhoneNumber(phone ?? undefined),
+      relationship: "family_member"
+    })),
+    ...members.children.map((child) => ({ ...child, relationship: "family_member" })),
+    ...members.babysitters.map((name) => ({ ...name, relationship: "babysitter" }))
+  ];
+};
+
+/** Fails when a cleanup removed the event meanwhile, which also undoes the rest of the transaction. */
+const markProcessed = (tx: Transaction, event: StoredRegistrationEvent) =>
+  tx.webhookEvent.update({
+    where: { id: event.id },
+    data: { status: "PROCESSED", errorMessage: null, processedAt: new Date() }
+  });
+
+const createHousehold = async (
+  event: StoredRegistrationEvent,
+  registration: Registration,
+  settings: IntakeSettings
+): Promise<void> => {
+  const members = readMemberList(registration.membersText);
+  const price = priceMembership(settings, toHousehold(registration, members));
+  const expectedCents = "problem" in price ? null : price.totalCents;
+  const reviewReasons = collectReviewReasons(registration, members, settings, expectedCents);
+
+  await prisma.$transaction(async (tx) => {
+    const membership = await tx.membership.create({
+      data: {
+        clubId: event.clubId,
+        ghlContactId: registration.contactId,
+        seasonYear: settings.seasonYear,
+        source: "ghl_registration",
+        tier: findMembershipType(settings.membershipTypes, registration.typeName)?.name ?? registration.typeName,
+        maxMembers: settings.maxAdults + settings.maxChildren,
+        status: "INACTIVE",
+        paymentStatus: reviewReasons.length > 0 ? "needs_review" : "awaiting_payment",
+        // The delivery says what the form worked out, not what was paid.
+        paymentAmountCents: 0,
+        paymentData: {
+          eventId: event.id,
+          registrationHash: hashRegistration(registration),
+          expectedCents,
+          formTotalCents: registration.totalCents,
+          dueTodayCents: registration.dueTodayCents,
+          plan: registration.plan,
+          schedule: registration.schedule,
+          ownerNow: registration.ownerNow,
+          formAdultCount: registration.adultCount,
+          formChildCount: registration.childCount,
+          reviewReasons
+        },
+        submittedAt: event.receivedAt,
+        addressStreet: registration.addressStreet,
+        addressCity: registration.addressCity,
+        addressState: registration.addressState,
+        addressPostalCode: registration.addressPostalCode,
+        addressCountry: registration.addressCountry
+      },
+      select: { id: true }
+    });
+
+    // One at a time, because the member details list people in the order they were created.
+    for (const person of listPeople(registration, members)) {
+      await tx.person.create({ data: { ...person, clubId: event.clubId, membershipId: membership.id } });
+    }
+    await markProcessed(tx, event);
+    logger.info("Registration became a membership", {
+      eventId: event.id,
+      membershipId: membership.id,
+      reviewReasons: reviewReasons.join(",")
+    });
+  });
+};
+
+const jsonList = (value: Prisma.JsonValue | undefined): Prisma.JsonArray => (Array.isArray(value) ? value : []);
+
+/** Returns false when this contact has no membership for the season yet. */
+const settleRepeatedRegistration = (
+  event: StoredRegistrationEvent,
+  registration: Registration,
+  seasonYear: number
+): Promise<boolean> =>
+  prisma.$transaction(async (tx) => {
+    const key = { clubId: event.clubId, ghlContactId: registration.contactId, seasonYear };
+    // Locked, so two changed deliveries at once cannot overwrite each other's event id.
+    await tx.$queryRaw`
+      SELECT id FROM memberships
+      WHERE club_id = ${key.clubId} AND ghl_contact_id = ${key.ghlContactId} AND season_year = ${seasonYear}
+      FOR UPDATE`;
+    const membership = await tx.membership.findUnique({
+      where: { clubId_ghlContactId_seasonYear: key },
+      select: { id: true, paymentData: true }
+    });
+    if (!membership) return false;
+
+    const paymentData = (membership.paymentData ?? {}) as Prisma.JsonObject;
+    if (paymentData.registrationHash !== hashRegistration(registration)) {
+      const reviewReasons = jsonList(paymentData.reviewReasons);
+      await tx.membership.update({
+        where: { id: membership.id },
+        data: {
+          paymentStatus: "needs_review",
+          paymentData: {
+            ...paymentData,
+            reviewReasons: reviewReasons.includes("submitted_again")
+              ? reviewReasons
+              : [...reviewReasons, "submitted_again"],
+            submittedAgainEventIds: [...jsonList(paymentData.submittedAgainEventIds), event.id]
+          } as Prisma.InputJsonObject
+        }
+      });
+      logger.info("Registration submitted again with changes", { eventId: event.id, membershipId: membership.id });
+    }
+    await markProcessed(tx, event);
+    return true;
+  });
+
+const isUniqueViolation = (error: unknown): boolean =>
+  error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002";
+
+const runIntake = async (event: StoredRegistrationEvent): Promise<IntakeOutcome> => {
+  const read = readRegistration(event.rawPayload);
+  if ("unreadableField" in read) return failed(`unreadable_registration: ${read.unreadableField}`);
+  const { registration } = read;
+
+  const saved = await prisma.clubSettings.findUnique({ where: { clubId: event.clubId } });
+  const settings = saved && withMembershipTypes(saved);
+  if (!settings || !isPricingComplete(settings)) return failed("pricing_not_set");
+
+  if (await settleRepeatedRegistration(event, registration, settings.seasonYear)) return PROCESSED;
+  try {
+    await createHousehold(event, registration, settings);
+    return PROCESSED;
+  } catch (error) {
+    if (!isUniqueViolation(error)) throw error;
+  }
+
+  // Either the same registration arrived twice at once, or the contact already belongs to a person
+  // in this club, such as last season's.
+  return (await settleRepeatedRegistration(event, registration, settings.seasonYear))
+    ? PROCESSED
+    : failed("contact_already_in_club");
+};
+
+/** Turns a stored registration into a household. Never throws: what went wrong is kept on the event. */
+export const processRegistrationEvent = async (event: StoredRegistrationEvent): Promise<void> => {
+  let outcome: IntakeOutcome;
+  try {
+    outcome = await runIntake(event);
+  } catch (error) {
+    // Only the kind of error: a database message can repeat the family's details.
+    const cause = error instanceof Prisma.PrismaClientKnownRequestError ? error.code : error instanceof Error ? error.name : "Unknown";
+    logger.error("Registration processing failed", { eventId: event.id, cause });
+    outcome = failed("processing_error");
+  }
+  if (outcome.status === "PROCESSED") return;
+
+  try {
+    await prisma.webhookEvent.updateMany({
+      where: { id: event.id },
+      data: { status: "FAILED", errorMessage: outcome.reason, processedAt: new Date() }
+    });
+    logger.warn("Registration was not turned into a membership", { eventId: event.id, reason: outcome.reason });
+  } catch {
+    logger.error("Could not mark the registration as failed", { eventId: event.id, reason: outcome.reason });
+  }
+};

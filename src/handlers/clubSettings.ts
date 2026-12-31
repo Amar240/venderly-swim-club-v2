@@ -82,7 +82,7 @@ const pricingSelect = {
 } satisfies Prisma.ClubSettingsSelect;
 
 /** The list is only ever written through createPricingSchema, or as [] by the migration. */
-const withMembershipTypes = <T extends { membershipTypes: Prisma.JsonValue }>(settings: T) => ({
+export const withMembershipTypes = <T extends { membershipTypes: Prisma.JsonValue }>(settings: T) => ({
   ...settings,
   membershipTypes: settings.membershipTypes as MembershipType[]
 });
