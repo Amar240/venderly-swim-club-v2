@@ -182,3 +182,6 @@ Found while building 4.3 (2026-12-30), to settle before real registrations open:
   households that have not paid yet.
 - Filters. The Members page filters by tier (Family, Adult, Student); Graylyn's tiers are its
   membership type names, so its households match none of them.
+- Audit rows. A failed invite resend renames its audit row (`src/handlers/platform.ts`, the
+  resend-invite handler) so it does not count towards the hourly limit. Audit rows should never
+  be changed; write a second row and count from that instead.
