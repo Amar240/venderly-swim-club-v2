@@ -1,10 +1,16 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const prismaMock = vi.hoisted(() => ({
-  checkinEvent: {
-    updateMany: vi.fn()
-  }
-}));
+const prismaMock = vi.hoisted(() => {
+  const mock = {
+    // The job lock: taken, then the job runs.
+    $queryRaw: vi.fn(() => Promise.resolve([{ taken: true }])),
+    $transaction: vi.fn((run: (tx: unknown) => unknown): unknown => run(mock)),
+    checkinEvent: {
+      updateMany: vi.fn()
+    }
+  };
+  return mock;
+});
 
 const loggerMock = vi.hoisted(() => ({
   info: vi.fn(),

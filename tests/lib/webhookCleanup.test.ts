@@ -1,10 +1,16 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const prismaMock = vi.hoisted(() => ({
-  loginCode: { deleteMany: vi.fn() },
-  signInLimit: { deleteMany: vi.fn() },
-  webhookEvent: { deleteMany: vi.fn() }
-}));
+const prismaMock = vi.hoisted(() => {
+  const mock = {
+    // The job lock: taken, then the job runs.
+    $queryRaw: vi.fn(() => Promise.resolve([{ taken: true }])),
+    $transaction: vi.fn((run: (tx: unknown) => unknown): unknown => run(mock)),
+    loginCode: { deleteMany: vi.fn() },
+    signInLimit: { deleteMany: vi.fn() },
+    webhookEvent: { deleteMany: vi.fn() }
+  };
+  return mock;
+});
 
 const loggerMock = vi.hoisted(() => ({
   error: vi.fn(),

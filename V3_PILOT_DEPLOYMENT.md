@@ -25,9 +25,9 @@ This runbook launches the public landing, upload, and demo dashboard as a separa
    - `DATABASE_URL=<sandbox-user swimclub_sandbox URL>`
    - `DEMO_RETENTION_DAYS=7`
    - `CORS_ORIGIN=<new App Runner URL>`
-   - `DISABLE_AUTO_SIGNOUT=true`
+   - `DISABLE_AUTO_SIGNOUT=false` (signs everyone out at 11:59 PM New York time, so they can be checked in the next day)
    - `DISABLE_EMAIL_DIGEST=true`
-   - `DISABLE_WEBHOOK_CLEANUP=true`
+   - `DISABLE_WEBHOOK_CLEANUP=false`
    - random sandbox-only `JWT_SECRET` and `WEBHOOK_SECRET`
    - random sandbox-only `LOGIN_CODE_SECRET`, different from `JWT_SECRET` (admin sign-in codes)
    - `SES_FROM_ADDRESS=<verified SES sender>` (sign-in codes and invites)

@@ -10,6 +10,7 @@ import {
   weekdayName,
   zeroFillDailyVisits
 } from "../handlers/reports";
+import { runWithJobLock } from "./jobLock";
 import { logger } from "./logger";
 import { prisma } from "./prisma";
 
@@ -167,7 +168,7 @@ export const sendWeeklyDigest = async (): Promise<void> => {
 
 export const runEmailDigestJob = async (): Promise<void> => {
   try {
-    await sendWeeklyDigest();
+    await runWithJobLock("emailDigest", "Email digest", sendWeeklyDigest);
   } catch (error) {
     const message = error instanceof Error ? error.message : "Unknown email digest error";
     logger.error("Email digest failed", { message });

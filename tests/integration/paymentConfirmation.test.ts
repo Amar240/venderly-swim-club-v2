@@ -4,6 +4,7 @@ import cron from "node-cron";
 import request from "supertest";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createApp } from "../../src/app";
+import { JOB_LOCKS } from "../../src/lib/jobLock";
 import { runPaymentConfirmationJob, startPaymentConfirmationJob } from "../../src/lib/paymentConfirmationJob";
 import { prisma } from "../../src/lib/prisma";
 import { sealSecret } from "../../src/lib/secretBox";
@@ -18,7 +19,6 @@ import { waitFor } from "../helpers/waitFor";
 const CONTACT_ID = "SAMPLEcontactId00001";
 const SUBMITTED_AT = new Date("2026-12-31T03:40:30Z");
 const TOKEN = "pit-token-for-tests-ab12";
-const JOB_LOCK = 720_302;
 const minutesFromSubmission = (minutes: number) => new Date(SUBMITTED_AT.getTime() + minutes * 60_000).toISOString();
 
 describe("Payment confirmation (integration)", () => {
@@ -504,7 +504,7 @@ describe("Payment confirmation (integration)", () => {
       await waiting("contact-1", new Date(now() - 60_000));
 
       await prisma.$transaction(async (tx) => {
-        await tx.$executeRaw`SELECT pg_advisory_xact_lock(${JOB_LOCK}::bigint)`;
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(${JOB_LOCKS.paymentConfirmation}::bigint)`;
         await runPaymentConfirmationJob();
       });
       expect(fetchMock).not.toHaveBeenCalled();

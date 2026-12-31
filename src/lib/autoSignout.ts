@@ -1,4 +1,5 @@
 import cron from "node-cron";
+import { runWithJobLock } from "./jobLock";
 import { logger } from "./logger";
 import { prisma } from "./prisma";
 
@@ -21,7 +22,7 @@ export const signOutAllActive = async (): Promise<number> => {
 export const runAutoSignoutJob = async (): Promise<void> => {
   try {
     // Clears forgotten active check-ins so members are not blocked by ALREADY_CHECKED_IN the next day.
-    await signOutAllActive();
+    await runWithJobLock("autoSignout", "Auto sign-out", signOutAllActive);
   } catch (error) {
     const message = error instanceof Error ? error.message : "Unknown auto sign-out error";
     logger.error("Auto sign-out failed", { message });

@@ -55,7 +55,7 @@ export const runDemoCleanupJob = async (): Promise<void> => {
     });
   }
 
-  // Pilot mode receives registrations but does not run the webhook cleanup job.
+  // Demo mode does not run the webhook cleanup job, and in pilot mode it can be switched off.
   await runRegistrationEventCleanup();
   await runLoginCodeCleanup();
   await runSignInLimitCleanup();

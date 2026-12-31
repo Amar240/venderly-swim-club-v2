@@ -1,4 +1,5 @@
 import cron from "node-cron";
+import { runWithJobLock } from "./jobLock";
 import { logger } from "./logger";
 import { runLoginCodeCleanup } from "./loginCodeCleanup";
 import { prisma } from "./prisma";
@@ -47,7 +48,7 @@ export const runRegistrationEventCleanup = async (): Promise<void> => {
   }
 };
 
-export const runWebhookCleanupJob = async (): Promise<void> => {
+const cleanUpEvents = async (): Promise<void> => {
   try {
     await cleanupProcessedWebhookEvents();
   } catch (error) {
@@ -58,6 +59,15 @@ export const runWebhookCleanupJob = async (): Promise<void> => {
   await runRegistrationEventCleanup();
   await runLoginCodeCleanup();
   await runSignInLimitCleanup();
+};
+
+export const runWebhookCleanupJob = async (): Promise<void> => {
+  try {
+    await runWithJobLock("webhookCleanup", "Webhook cleanup", cleanUpEvents);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Unknown webhook cleanup error";
+    logger.error("Webhook cleanup failed", { message });
+  }
 };
 
 export const startWebhookCleanupJob = (): void => {

@@ -4,13 +4,9 @@ dotenv.config({ path: ".env.local", override: true });
 dotenv.config();
 
 import { createApp } from "./app";
-import { startAutoSignoutJob } from "./lib/autoSignout";
-import { startEmailDigestJob } from "./lib/emailDigest";
-import { startWebhookCleanupJob } from "./lib/webhookCleanup";
-import { startDemoCleanupJob } from "./lib/demoCleanup";
-import { startPaymentConfirmationJob } from "./lib/paymentConfirmationJob";
 import { bootstrapPlatformAdmin } from "./lib/platformBootstrap";
 import { logger } from "./lib/logger";
+import { startScheduledJobs } from "./lib/scheduledJobs";
 import { warnIfIntegrationKeyIsNotUsable } from "./lib/secretBox";
 
 const app = createApp();
@@ -21,15 +17,5 @@ app.listen(port, () => {
   logger.info("Swim club API listening", { port, appMode });
   warnIfIntegrationKeyIsNotUsable();
   void bootstrapPlatformAdmin(appMode);
-
-  if (appMode !== "demo") startPaymentConfirmationJob();
-
-  if (appMode === "demo" || appMode === "pilot") {
-    startDemoCleanupJob();
-    return;
-  }
-
-  startAutoSignoutJob();
-  startEmailDigestJob();
-  startWebhookCleanupJob();
+  startScheduledJobs(appMode);
 });

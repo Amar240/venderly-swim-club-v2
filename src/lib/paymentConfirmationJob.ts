@@ -1,6 +1,7 @@
 import cron from "node-cron";
 import { confirmPaymentInBackground } from "../services/paymentConfirmation";
 import { GHL_PROVIDER } from "./ghlToken";
+import { runWithJobLock } from "./jobLock";
 import { logger } from "./logger";
 import { PAYMENT_REVIEW_REASONS } from "./paymentReview";
 import { prisma } from "./prisma";
@@ -9,12 +10,9 @@ const CONFIRMATION_CRON = "*/10 * * * *"; // Every 10 minutes
 const CONFIRMATION_TIME_ZONE = "America/New_York";
 const MAX_PER_RUN = 25;
 const MAX_AGE_MS = 14 * 24 * 60 * 60 * 1000;
-// Any fixed number works, as long as nothing else in this database locks the same one.
-const JOB_LOCK = 720_302;
 // No new household is started after 5 minutes. One takes under a minute at worst, so the work
-// ends well before the lock's transaction does.
+// ends well before the 8 minutes that jobLock.ts holds the lock.
 const START_LIMIT_MS = 5 * 60_000;
-const LOCK_LIMIT_MS = 8 * 60_000;
 
 const listWaitingMemberships = (now: number) =>
   prisma.membership.findMany({
@@ -50,18 +48,7 @@ const confirmWaitingPayments = async (): Promise<void> => {
 
 export const runPaymentConfirmationJob = async (): Promise<void> => {
   try {
-    await prisma.$transaction(
-      async (tx) => {
-        // Held until this transaction ends, or until the server stops. A second server skips its run.
-        const [lock] = await tx.$queryRaw<{ taken: boolean }[]>`SELECT pg_try_advisory_xact_lock(${JOB_LOCK}::bigint) AS taken`;
-        if (!lock?.taken) {
-          logger.info("Payment confirmation skipped: another run is still going");
-          return;
-        }
-        await confirmWaitingPayments();
-      },
-      { timeout: LOCK_LIMIT_MS }
-    );
+    await runWithJobLock("paymentConfirmation", "Payment confirmation", confirmWaitingPayments);
   } catch (error) {
     // Only the kind of error: a database message can repeat the family's details.
     logger.error("Payment confirmation failed", { cause: error instanceof Error ? error.name : "Unknown" });
