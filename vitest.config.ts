@@ -6,6 +6,7 @@ export default defineConfig({
     environment: "node",
     include: ["tests/**/*.test.ts"],
     exclude: ["tests/integration/**", "node_modules/**"],
+    setupFiles: ["tests/helpers/bindSupertestToLoopback.ts"],
     coverage: {
       provider: "v8",
       reporter: ["text", "html"],

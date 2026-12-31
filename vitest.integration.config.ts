@@ -10,7 +10,7 @@ export default defineConfig({
     globals: false,
     environment: "node",
     include: ["tests/integration/**/*.test.ts"],
-    setupFiles: ["tests/integration/setup.ts"],
+    setupFiles: ["tests/integration/setup.ts", "tests/helpers/bindSupertestToLoopback.ts"],
     globalSetup: ["tests/integration/globalSetup.ts"],
     fileParallelism: false,
     testTimeout: 30_000,
