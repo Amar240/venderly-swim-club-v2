@@ -1,5 +1,6 @@
 import axios from "axios";
 import { authStore, type SessionClub, type SignedInSession, type StaffSession } from "./auth";
+import type { MembershipType } from "./pricing";
 
 export const api = axios.create({
   baseURL: "/api/v1",
@@ -686,10 +687,14 @@ export const fetchMemberships = async (params: { q?: string; tier?: string }): P
 
 export interface PricingInput {
   seasonYear: number;
-  adultPriceCents: number;
-  childPriceCents: number;
+  firstMemberCents: number;
+  additionalMemberCents: number;
+  maxAdults: number;
+  maxChildren: number;
   childMaxAge: number;
-  maxMembers: number;
+  membershipTypes: MembershipType[];
+  ownerNowCents: number;
+  adultAsChildFeeCents: number;
   babysitterPriceCents: number;
   babysitterLimit: number;
   guestPassAdultCents: number;

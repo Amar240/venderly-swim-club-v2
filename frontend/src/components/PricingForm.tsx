@@ -8,6 +8,7 @@ import { useUnsavedChangesGuard } from "../hooks/useUnsavedChangesGuard";
 import type { ClubPricing, PricingInput } from "../lib/api";
 import { describePricingError } from "../lib/apiErrors";
 import { formatDay } from "../lib/formatDay";
+import { isPricingComplete } from "../lib/pricing";
 import {
   countChanges,
   createPricingFormSchema,
@@ -15,6 +16,7 @@ import {
   readExampleRules,
   toFormValues
 } from "../lib/pricingForm";
+import { MembershipTypeFields } from "./MembershipTypeFields";
 import { PricingExample } from "./PricingExample";
 import { Alert, AlertDescription } from "./ui/alert";
 import { Badge } from "./ui/badge";
@@ -22,6 +24,12 @@ import { Button } from "./ui/button";
 import { Card } from "./ui/card";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "./ui/dialog";
 import { Field } from "./ui/field";
+
+/** Every field that is typed as text, including those in a membership type's row. */
+type PricingTextPath = Exclude<
+  FieldPath<PricingFormValues>,
+  "membershipTypes" | `membershipTypes.${number}` | `membershipTypes.${number}.trial`
+>;
 
 interface PricingFormProps {
   /** Null while a club sets its prices for the first time. */
@@ -38,20 +46,18 @@ export const PricingForm = ({ pricing, onDiscard }: PricingFormProps) => {
     reValidateMode: "onBlur",
     defaultValues: saved
   });
-  const { errors } = form.formState;
   const typed = form.watch();
   const changeCount = countChanges(typed, saved);
   const blocker = useUnsavedChangesGuard(changeCount > 0);
   const save = useSavePricing();
 
   const changesLabel = `${changeCount} unsaved ${changeCount === 1 ? "change" : "changes"}`;
-  const childMaxAge = Number.parseInt(typed.childMaxAge, 10);
 
   const renderField = (
-    name: FieldPath<PricingFormValues>,
+    name: PricingTextPath,
     label: string,
-    hint: string,
-    inputMode: "decimal" | "numeric" = "decimal"
+    hint?: string,
+    inputMode: "decimal" | "numeric" | "text" = "decimal"
   ) => {
     const { ref, onBlur, ...input } = form.register(name, { onChange: () => form.clearErrors(name) });
     return (
@@ -70,7 +76,7 @@ export const PricingForm = ({ pricing, onDiscard }: PricingFormProps) => {
         // Keeps the field clear of the sticky footer when it is reached with the keyboard.
         className="scroll-mb-40 scroll-mt-20 tabular-nums"
         required
-        error={errors[name]?.message}
+        error={form.getFieldState(name, form.formState).error?.message}
       />
     );
   };
@@ -90,26 +96,41 @@ export const PricingForm = ({ pricing, onDiscard }: PricingFormProps) => {
     >
       <div className="grid items-start gap-5 pb-6 xl:grid-cols-3">
         <div className="space-y-5 xl:col-span-2">
-          <FieldCard
-            title="Membership"
-            description="A family's price is worked out from the ages they enter. They never pick a plan."
-          >
+          {isPricingComplete(pricing) ? null : (
+            <Alert role="note" className="bg-accent-row">
+              <AlertDescription>
+                Add at least one membership type. Registrations can&apos;t be priced until you do.
+              </AlertDescription>
+            </Alert>
+          )}
+          <FieldCard title="Season" description="Prices are set for one season at a time.">
             {renderField("seasonYear", "Season", "The year these prices are for", "numeric")}
-            {renderField("adultPriceCents", "Adult price", "In dollars, per adult, per season")}
-            {renderField("childPriceCents", "Child price", "In dollars, per child, per season")}
-            {renderField(
-              "childMaxAge",
-              "Counts as a child up to age",
-              Number.isNaN(childMaxAge)
-                ? "Anyone older pays the adult price"
-                : `${childMaxAge + 1} and over pays the adult price`,
-              "numeric"
-            )}
-            {renderField("maxMembers", "Most people per household", "Larger families contact the club", "numeric")}
           </FieldCard>
-          <FieldCard title="Add-ons" description="Extras a family can add during registration.">
-            {renderField("babysitterPriceCents", "Babysitter pass", "In dollars, per season")}
-            {renderField("babysitterLimit", "Passes per household", "Enter 0 if you do not offer them", "numeric")}
+          <FieldCard title="Membership price" description="Adults and children cost the same after the first member.">
+            {renderField("firstMemberCents", "First member", "In dollars, per season")}
+            {renderField("additionalMemberCents", "Each additional member", "In dollars, per person, per season")}
+          </FieldCard>
+          <FieldCard title="Household" description="Who can be on one membership.">
+            {renderField("maxAdults", "Most adults", "Including the person signing up", "numeric")}
+            {renderField("maxChildren", "Most children", "Enter 0 if children cannot be added", "numeric")}
+            {renderField("childMaxAge", "Oldest child age", "Anyone older counts as an adult", "numeric")}
+          </FieldCard>
+          <Card className="p-6">
+            <CardHeading
+              title="Membership types"
+              description="Use the same names as your sign-up form. Registrations are matched to a type by name."
+            />
+            <MembershipTypeFields form={form} renderField={renderField} />
+          </Card>
+          <FieldCard title="Extras" description="Added to a membership when a family chooses them, except where noted.">
+            {renderField("ownerNowCents", "Part owner now", "In dollars, for trial year types only")}
+            {renderField("babysitterPriceCents", "Babysitter price", "In dollars, per babysitter, per season")}
+            {renderField("babysitterLimit", "Babysitters per household", "Enter 0 if you do not offer them", "numeric")}
+            {renderField(
+              "adultAsChildFeeCents",
+              "Fee for an adult listed as a child",
+              "Shown to families. Not added to the total."
+            )}
           </FieldCard>
           <FieldCard title="Guest passes" description="Sold at the gate or by members ahead of a visit.">
             {renderField("guestPassAdultCents", "Adult guest", "In dollars, per visit")}
@@ -176,10 +197,16 @@ export const PricingForm = ({ pricing, onDiscard }: PricingFormProps) => {
 const describeLastSave = ({ updatedAt, updatedByName }: ClubPricing): string =>
   `Last saved ${updatedByName ? `by ${updatedByName} ` : ""}on ${formatDay(updatedAt)}.`;
 
-const FieldCard = ({ title, description, children }: { title: string; description: string; children: ReactNode }) => (
-  <Card className="p-6">
+const CardHeading = ({ title, description }: { title: string; description: string }) => (
+  <>
     <h2 className="font-display text-base font-semibold">{title}</h2>
     <p className="mb-5 mt-1.5 text-sm text-muted-foreground">{description}</p>
+  </>
+);
+
+const FieldCard = ({ title, description, children }: { title: string; description: string; children: ReactNode }) => (
+  <Card className="p-6">
+    <CardHeading title={title} description={description} />
     <div className="grid gap-x-5 gap-y-2 sm:grid-cols-2">{children}</div>
   </Card>
 );

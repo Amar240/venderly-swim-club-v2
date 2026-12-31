@@ -1,39 +1,80 @@
+export type MembershipType = { name: string; bondCents: number; trial: boolean };
+
 export type PricingRules = {
-  adultPriceCents: number;
-  childPriceCents: number;
-  childMaxAge: number;
-  maxMembers: number;
+  firstMemberCents: number;
+  additionalMemberCents: number;
+  maxAdults: number;
+  maxChildren: number;
+  membershipTypes: MembershipType[];
+  ownerNowCents: number;
   babysitterPriceCents: number;
   babysitterLimit: number;
 };
 
-export type PricingProblem = "too_many_members" | "too_many_babysitters" | "missing_age";
-export type MembershipPrice = { adults: number; children: number; babysitters: number; totalCents: number };
+export type Household = {
+  typeName: string;
+  adults: number;
+  children: number;
+  babysitters: number;
+  ownerNow: boolean;
+};
+
+export type PricingProblem =
+  | "unknown_type"
+  | "no_adult"
+  | "too_many_adults"
+  | "too_many_children"
+  | "too_many_babysitters"
+  | "owner_now_not_allowed";
+
+export type PriceLine = {
+  key: "first_member" | "additional_members" | "bond" | "babysitter" | "owner_now";
+  cents: number;
+};
+export type MembershipPrice = { totalCents: number; lines: PriceLine[] };
+
+/** Two type names are the same when they differ only by case or by extra spaces. */
+export const normalizeTypeName = (name: string): string => name.trim().replace(/\s+/g, " ").toLowerCase();
+
+/** The one way to look up a membership type by name. */
+export const findMembershipType = (types: MembershipType[], name: string): MembershipType | undefined =>
+  types.find((type) => normalizeTypeName(type.name) === normalizeTypeName(name));
+
+/** Whether a registration can be priced. Settings without a membership type are not finished. */
+export const isPricingComplete = (settings: Pick<PricingRules, "membershipTypes"> | null): boolean =>
+  settings !== null && settings.membershipTypes.length > 0;
 
 /**
- * Works out what a household pays for a season from the ages of its members. Babysitters are extra
- * and do not count towards the member limit.
+ * Works out what a household pays for a season, the same way the club's sign-up form does. When
+ * several problems apply, the first in the order of PricingProblem is returned.
  *
  * frontend/src/lib/pricing.ts is a copy, because the two are built apart. Change both together:
  * tests/lib/pricing.test.ts fails when their answers differ.
  */
 export const priceMembership = (
   rules: PricingRules,
-  ages: number[],
-  babysitters: number
+  { typeName, adults, children, babysitters, ownerNow }: Household
 ): MembershipPrice | { problem: PricingProblem } => {
   // A negative count would quietly lower the price.
-  if (!Number.isInteger(babysitters) || babysitters < 0) {
-    throw new RangeError("The number of babysitters must be a whole number, 0 or more");
+  if (![adults, children, babysitters].every((count) => Number.isInteger(count) && count >= 0)) {
+    throw new RangeError("The numbers of adults, children and babysitters must be whole numbers, 0 or more");
   }
-  if (ages.length > rules.maxMembers) return { problem: "too_many_members" };
+  const type = findMembershipType(rules.membershipTypes, typeName);
+  if (!type) return { problem: "unknown_type" };
+  if (adults < 1) return { problem: "no_adult" };
+  if (adults > rules.maxAdults) return { problem: "too_many_adults" };
+  if (children > rules.maxChildren) return { problem: "too_many_children" };
   if (babysitters > rules.babysitterLimit) return { problem: "too_many_babysitters" };
-  // An empty household has no ages to price, so it must not come out as free.
-  if (ages.length === 0 || !ages.every((age) => Number.isInteger(age) && age >= 0)) return { problem: "missing_age" };
+  if (ownerNow && !type.trial) return { problem: "owner_now_not_allowed" };
 
-  const children = ages.filter((age) => age <= rules.childMaxAge).length;
-  const adults = ages.length - children;
-  const totalCents =
-    adults * rules.adultPriceCents + children * rules.childPriceCents + babysitters * rules.babysitterPriceCents;
-  return { adults, children, babysitters, totalCents };
+  const additionalMembers = adults + children - 1;
+  const lines: PriceLine[] = [{ key: "first_member", cents: rules.firstMemberCents }];
+  if (additionalMembers > 0) {
+    lines.push({ key: "additional_members", cents: additionalMembers * rules.additionalMemberCents });
+  }
+  if (type.bondCents > 0) lines.push({ key: "bond", cents: type.bondCents });
+  if (babysitters > 0) lines.push({ key: "babysitter", cents: babysitters * rules.babysitterPriceCents });
+  if (ownerNow) lines.push({ key: "owner_now", cents: rules.ownerNowCents });
+
+  return { totalCents: lines.reduce((total, line) => total + line.cents, 0), lines };
 };

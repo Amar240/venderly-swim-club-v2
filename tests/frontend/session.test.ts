@@ -39,10 +39,17 @@ describe("stored session", () => {
 describe("season under the club's name", () => {
   const input = {
     seasonYear: 2027,
-    adultPriceCents: 25_000,
-    childPriceCents: 15_000,
+    firstMemberCents: 61_200,
+    additionalMemberCents: 3_000,
+    maxAdults: 2,
+    maxChildren: 6,
     childMaxAge: 20,
-    maxMembers: 8,
+    membershipTypes: [
+      { name: "New member, trial year", bondCents: 10_000, trial: true },
+      { name: "Bond paid in full", bondCents: 0, trial: false }
+    ],
+    ownerNowCents: 10_000,
+    adultAsChildFeeCents: 5_000,
     babysitterPriceCents: 10_000,
     babysitterLimit: 1,
     guestPassAdultCents: 1_000,

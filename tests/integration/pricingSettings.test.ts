@@ -11,10 +11,17 @@ const thisYear = getNewYorkDateTimeParts(new Date()).year;
 
 const pricing = {
   seasonYear: thisYear,
-  adultPriceCents: 25_000,
-  childPriceCents: 15_000,
+  firstMemberCents: 61_200,
+  additionalMemberCents: 3_000,
+  maxAdults: 2,
+  maxChildren: 6,
   childMaxAge: 20,
-  maxMembers: 8,
+  membershipTypes: [
+    { name: "New member, trial year", bondCents: 10_000, trial: true },
+    { name: "Bond paid in full", bondCents: 0, trial: false }
+  ],
+  ownerNowCents: 10_000,
+  adultAsChildFeeCents: 5_000,
   babysitterPriceCents: 10_000,
   babysitterLimit: 1,
   guestPassAdultCents: 1_000,
@@ -100,18 +107,18 @@ describe("Pricing settings API (integration)", () => {
   });
 
   it("never returns or changes another club's prices, whatever club id is sent", async () => {
-    await save(otherAdminToken, { ...pricing, adultPriceCents: 99_900 }).expect(200);
+    await save(otherAdminToken, { ...pricing, firstMemberCents: 99_900 }).expect(200);
 
     expect((await read(adminToken).query({ clubId: otherClubId })).body.data).toBeNull();
     const saved = await save(adminToken, { ...pricing, clubId: otherClubId });
 
-    expect(saved.body.data.adultPriceCents).toBe(25_000);
-    expect((await read(otherAdminToken)).body.data.adultPriceCents).toBe(99_900);
+    expect(saved.body.data.firstMemberCents).toBe(61_200);
+    expect((await read(otherAdminToken)).body.data.firstMemberCents).toBe(99_900);
     expect(await prisma.clubSettingsChange.count({ where: { clubId: otherClubId } })).toBe(1);
   });
 
   it("records who saved, with the values before and after", async () => {
-    const raised = { ...pricing, adultPriceCents: 27_550 };
+    const raised = { ...pricing, firstMemberCents: 27_550 };
     await save(adminToken, pricing).expect(200);
     await save(adminToken, raised).expect(200);
 
@@ -127,11 +134,11 @@ describe("Pricing settings API (integration)", () => {
 
   it("keeps the history in step when several saves arrive together", async () => {
     const prices = [100, 200, 300, 400];
-    const responses = await Promise.all(prices.map((adultPriceCents) => save(adminToken, { ...pricing, adultPriceCents })));
+    const responses = await Promise.all(prices.map((firstMemberCents) => save(adminToken, { ...pricing, firstMemberCents })));
     expect(responses.map(({ status }) => status)).toEqual([200, 200, 200, 200]);
 
     const changes = await prisma.clubSettingsChange.findMany();
-    const priceIn = (value: unknown) => (value as typeof pricing | null)?.adultPriceCents ?? null;
+    const priceIn = (value: unknown) => (value as typeof pricing | null)?.firstMemberCents ?? null;
     const replaced = changes.map(({ before }) => priceIn(before));
     // Each price is replaced at most once, so no two saves think they replaced the same one.
     expect(new Set(replaced).size).toBe(prices.length);
@@ -140,10 +147,11 @@ describe("Pricing settings API (integration)", () => {
 
   it.each([
     ["seasonYear", [thisYear - 1, thisYear + 3, "2027"], `Season must be a year from ${thisYear} to ${thisYear + 2}.`],
-    ["adultPriceCents", [-1, 1_000_001, 10.5, "250", null], "Adult price must be between $0 and $10,000, sent as a whole number of cents."],
+    ["firstMemberCents", [-1, 1_000_001, 10.5, "250", null], "First member price must be between $0 and $10,000, sent as a whole number of cents."],
     ["childMaxAge", [-1, 26, 1.5], "The oldest child age must be a whole number from 0 to 25."],
-    ["maxMembers", [0, 21], "Most people per household must be a whole number from 1 to 20."],
-    ["babysitterLimit", [-1, 6], "Babysitter passes per household must be a whole number from 0 to 5."]
+    ["maxAdults", [0, 7], "Most adults per household must be a whole number from 1 to 6."],
+    ["maxChildren", [-1, 13], "Most children per household must be a whole number from 0 to 12."],
+    ["babysitterLimit", [-1, 6], "Babysitters per household must be a whole number from 0 to 5."]
   ])("explains what is wrong with %s, and saves nothing", async (field, values, message) => {
     for (const value of [...values, undefined]) {
       const response = await save(adminToken, { ...pricing, [field]: value });
@@ -155,15 +163,105 @@ describe("Pricing settings API (integration)", () => {
     expect(await prisma.clubSettingsChange.count()).toBe(0);
   });
 
+  it("explains what is missing from a body in the old shape, and saves nothing", async () => {
+    const response = await save(adminToken, {
+      seasonYear: thisYear,
+      adultPriceCents: 25_000,
+      childPriceCents: 15_000,
+      childMaxAge: 20,
+      maxMembers: 8,
+      babysitterPriceCents: 10_000,
+      babysitterLimit: 1,
+      guestPassAdultCents: 1_000,
+      guestPassChildCents: 500
+    });
+
+    expect(response.status).toBe(400);
+    expect(response.body.error.code).toBe("VALIDATION_ERROR");
+    expect(response.body.error.message.split("; ")).toEqual([
+      "First member price must be between $0 and $10,000, sent as a whole number of cents.",
+      "Additional member price must be between $0 and $10,000, sent as a whole number of cents.",
+      "Most adults per household must be a whole number from 1 to 6.",
+      "Most children per household must be a whole number from 0 to 12.",
+      "Send a list of 1 to 8 membership types.",
+      "Part owner now price must be between $0 and $10,000, sent as a whole number of cents.",
+      "Fee for an adult listed as a child must be between $0 and $10,000, sent as a whole number of cents."
+    ]);
+    expect(await prisma.clubSettings.count()).toBe(0);
+  });
+
+  const type = { name: "Trial year", bondCents: 10_000, trial: true };
+  const typesNamed = (count: number) => Array.from({ length: count }, (_, index) => ({ ...type, name: `Type ${index}` }));
+
+  it.each([
+    ["an empty list", [], "Send a list of 1 to 8 membership types."],
+    ["nine types", typesNamed(9), "Send a list of 1 to 8 membership types."],
+    [
+      "names that differ only by case and spaces",
+      [type, { ...type, name: " TRIAL   year" }],
+      "Two membership types have the same name. Give each one its own name."
+    ],
+    ["a blank name", [{ ...type, name: "   " }], "Each membership type needs a name of 1 to 80 characters."],
+    ["a name of 81 characters", [{ ...type, name: "a".repeat(81) }], "Each membership type needs a name of 1 to 80 characters."],
+    [
+      "part of a cent",
+      [{ ...type, bondCents: 0.5 }],
+      "Each bond amount must be between $0 and $10,000, sent as a whole number of cents."
+    ],
+    [
+      "no trial setting",
+      [{ name: "Trial year", bondCents: 0 }],
+      "Each membership type must say whether it is a trial year, as true or false."
+    ],
+    ["a type that is only text", ["Trial year"], "Each membership type must have a name, a bond amount and a trial year setting."]
+  ])("refuses membership types with %s", async (_case, membershipTypes, message) => {
+    const response = await save(adminToken, { ...pricing, membershipTypes });
+
+    expect(response.status).toBe(400);
+    expect(response.body.error).toEqual({ code: "VALIDATION_ERROR", message });
+    expect(await prisma.clubSettings.count()).toBe(0);
+  });
+
+  it("saves type names without the spaces around them", async () => {
+    const saved = await save(adminToken, { ...pricing, membershipTypes: [{ ...type, name: "  Trial year " }] });
+    expect(saved.body.data.membershipTypes).toEqual([type]);
+  });
+
+  it("returns settings carried over from the old shape with an empty type list, and records them when replaced", async () => {
+    await prisma.clubSettings.create({ data: { ...pricing, membershipTypes: [], clubId } });
+    expect((await read(adminToken)).body.data.membershipTypes).toEqual([]);
+
+    await save(adminToken, pricing).expect(200);
+    expect(await prisma.clubSettingsChange.findFirst()).toMatchObject({
+      before: { ...pricing, membershipTypes: [] },
+      after: pricing
+    });
+  });
+
   it("accepts the lowest and highest values allowed", async () => {
-    const free = { adultPriceCents: 0, childPriceCents: 0, babysitterPriceCents: 0, guestPassAdultCents: 0, guestPassChildCents: 0 };
-    await save(adminToken, { ...free, seasonYear: thisYear, childMaxAge: 0, maxMembers: 1, babysitterLimit: 0 }).expect(200);
+    await save(adminToken, {
+      seasonYear: thisYear,
+      firstMemberCents: 0,
+      additionalMemberCents: 0,
+      maxAdults: 1,
+      maxChildren: 0,
+      childMaxAge: 0,
+      membershipTypes: [{ name: "a", bondCents: 0, trial: false }],
+      ownerNowCents: 0,
+      adultAsChildFeeCents: 0,
+      babysitterPriceCents: 0,
+      babysitterLimit: 0,
+      guestPassAdultCents: 0,
+      guestPassChildCents: 0
+    }).expect(200);
     await save(adminToken, {
       ...pricing,
-      adultPriceCents: 1_000_000,
+      firstMemberCents: 1_000_000,
       seasonYear: thisYear + 2,
+      maxAdults: 6,
+      maxChildren: 12,
       childMaxAge: 25,
-      maxMembers: 20,
+      membershipTypes: typesNamed(8).map((each) => ({ ...each, name: each.name.padEnd(80, "x"), bondCents: 1_000_000 })),
       babysitterLimit: 5
     }).expect(200);
   });

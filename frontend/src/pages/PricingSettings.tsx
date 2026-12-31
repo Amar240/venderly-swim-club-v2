@@ -77,7 +77,7 @@ const PricingSkeleton = () => (
     <span className="sr-only">Loading pricing</span>
     <div className="grid items-start gap-5 xl:grid-cols-3" aria-hidden="true">
       <div className="space-y-5 xl:col-span-2">
-        {[5, 2, 2].map((fieldCount, card) => (
+        {[1, 2, 3, 2, 4, 2].map((fieldCount, card) => (
           <Card key={card} className="p-6">
             <Skeleton className="h-5 w-32" />
             <div className="mt-6 grid gap-5 sm:grid-cols-2">
