@@ -161,6 +161,8 @@ export interface MembershipListItem {
   tier: string;
   maxMembers: number;
   status: string;
+  source: string;
+  paymentStatus: string;
   guestPassesTotal: number;
   guestPassesUsed: number;
   familyCount: number;
@@ -223,6 +225,8 @@ export interface MemberDetail {
     tier: string;
     maxMembers: number;
     status: string;
+    source: string;
+    paymentStatus: string;
     startsAt: string | null;
     endsAt: string | null;
     addressStreet: string;
@@ -691,6 +695,31 @@ export const patchEmergency = async (
 export const fetchMemberships = async (params: { q?: string; tier?: string }): Promise<MembershipsResponse> => {
   const response = await api.get<MembershipsResponse>("/memberships", { params });
   return response.data;
+};
+
+/** A registration that did not add up. A number the form did not give is null. */
+export interface RegistrationToReview {
+  membershipId: string;
+  payerPersonId: string | null;
+  payerName: string;
+  membershipType: string;
+  adults: number | null;
+  children: number | null;
+  /** Null when the club's pricing gives no price for this household, or was not set when it arrived. */
+  expectedCents: number | null;
+  formTotalCents: number | null;
+  overAgeChildAge: number | null;
+  reasons: string[];
+  submittedAt: string | null;
+}
+
+export const fetchRegistrationsToReview = async (): Promise<RegistrationToReview[]> => {
+  const response = await api.get<{ data: RegistrationToReview[] }>("/admin/registrations/review");
+  return response.data.data;
+};
+
+export const settleRegistration = async (membershipId: string, note: string): Promise<void> => {
+  await api.post(`/admin/registrations/${membershipId}/resolve`, { note });
 };
 
 export interface PricingInput {

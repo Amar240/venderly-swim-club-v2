@@ -2,13 +2,18 @@ import { Search, Ticket } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { MemberDetailSheet } from "../components/MemberDetailSheet";
+import { RegistrationReviewList } from "../components/RegistrationReviewList";
 import { Avatar, AvatarFallback } from "../components/ui/avatar";
 import { Badge } from "../components/ui/badge";
 import { Card, CardContent } from "../components/ui/card";
 import { Input } from "../components/ui/input";
 import { Skeleton } from "../components/ui/skeleton";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "../components/ui/tabs";
+import { useAuth } from "../hooks/useAuth";
 import { useMemberships } from "../hooks/useMembers";
+import { useRegistrationsToReview } from "../hooks/useRegistrationReview";
 import type { MembershipListItem } from "../lib/api";
+import { getRegistrationStatus } from "../lib/registrationReview";
 import { cn } from "../lib/utils";
 
 const IN_POOL_FILTER = "In pool";
@@ -24,6 +29,9 @@ export const Members = () => {
   const [search, setSearch] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [tier, setTier] = useState("All");
+  const [view, setView] = useState("all");
+  const isAdmin = useAuth().staff?.role === "ADMIN";
+  const reviewQuery = useRegistrationsToReview({ enabled: isAdmin });
   const params = useParams();
   const navigate = useNavigate();
   // "In pool" is a client-side status filter; the API only understands tier filters.
@@ -48,10 +56,36 @@ export const Members = () => {
     return [...filtered].sort((first, second) => second.membersInPool - first.membersInPool);
   }, [membershipsQuery.data, tier]);
 
-  return (
+  const openMember = (personId: string) => navigate(`/members/${personId}`);
+
+  const households = membershipsQuery.isLoading ? (
+    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      {[0, 1, 2, 3, 4, 5].map((item) => (
+        <Skeleton key={item} className="h-32 w-full" />
+      ))}
+    </div>
+  ) : visibleMemberships.length ? (
+    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      {visibleMemberships.map((membership) => (
+        <MembershipCard
+          key={membership.membershipId}
+          membership={membership}
+          onOpen={() => {
+            if (membership.accountHolderPersonId) openMember(membership.accountHolderPersonId);
+          }}
+        />
+      ))}
+    </div>
+  ) : (
+    <div className="rounded-xl border border-dashed border-brand-border bg-brand-surface p-10 text-center text-slate-500">
+      No members match these filters.
+    </div>
+  );
+
+  const page = (
     <main className="mx-auto max-w-7xl space-y-6 p-4 md:p-6">
       <div
-        className="sticky top-14 z-30 -mx-4 border-b border-brand-border bg-brand-background/95 px-4 py-4 backdrop-blur md:-mx-6 md:px-6"
+        className="sticky top-14 z-30 shell:top-0 -mx-4 border-b border-brand-border bg-brand-background/95 px-4 py-4 backdrop-blur md:-mx-6 md:px-6"
         data-tour="admin-members"
       >
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
@@ -59,7 +93,7 @@ export const Members = () => {
             <h1 className="text-3xl font-bold tracking-tight text-brand-navy">Members</h1>
             <p className="mt-1 text-slate-500">Search households and manage family check-ins.</p>
           </div>
-          <div className="relative w-full lg:max-w-md">
+          <div className={cn("relative w-full lg:max-w-md", view !== "all" && "hidden")}>
             <Search className="pointer-events-none absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-slate-400" />
             <Input
               value={search}
@@ -69,7 +103,20 @@ export const Members = () => {
             />
           </div>
         </div>
-        <div className="mt-4 flex flex-wrap gap-2">
+        {isAdmin ? (
+          <TabsList aria-label="Member views" className="mt-3">
+            <TabsTrigger value="all">All households</TabsTrigger>
+            <TabsTrigger value="review">
+              Needs review
+              {reviewQuery.data ? (
+                <Badge variant={reviewQuery.data.length > 0 ? "warning" : "neutral"} className="tabular-nums">
+                  {reviewQuery.data.length}
+                </Badge>
+              ) : null}
+            </TabsTrigger>
+          </TabsList>
+        ) : null}
+        <div className={cn("mt-4 flex flex-wrap gap-2", view !== "all" && "hidden")}>
           {FILTERS.map((filter) => (
             <button
               key={filter}
@@ -88,30 +135,15 @@ export const Members = () => {
         </div>
       </div>
 
-      {membershipsQuery.isLoading ? (
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {[0, 1, 2, 3, 4, 5].map((item) => (
-            <Skeleton key={item} className="h-32 w-full" />
-          ))}
-        </div>
-      ) : visibleMemberships.length ? (
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {visibleMemberships.map((membership) => (
-            <MembershipCard
-              key={membership.membershipId}
-              membership={membership}
-              onOpen={() => {
-                if (membership.accountHolderPersonId) {
-                  navigate(`/members/${membership.accountHolderPersonId}`);
-                }
-              }}
-            />
-          ))}
-        </div>
+      {isAdmin ? (
+        <>
+          <TabsContent value="all">{households}</TabsContent>
+          <TabsContent value="review">
+            <RegistrationReviewList query={reviewQuery} onOpenMember={openMember} />
+          </TabsContent>
+        </>
       ) : (
-        <div className="rounded-xl border border-dashed border-brand-border bg-brand-surface p-10 text-center text-slate-500">
-          No members match these filters.
-        </div>
+        households
       )}
 
       <MemberDetailSheet
@@ -125,12 +157,22 @@ export const Members = () => {
       />
     </main>
   );
+
+  // Pool staff cannot settle registrations, so they have one view and no tabs.
+  return isAdmin ? (
+    <Tabs value={view} onValueChange={setView}>
+      {page}
+    </Tabs>
+  ) : (
+    page
+  );
 };
 
 const MembershipCard = ({ membership, onOpen }: { membership: MembershipListItem; onOpen: () => void }) => {
   const canOpen = Boolean(membership.accountHolderPersonId);
   const inPool = membership.membersInPool > 0;
   const passesRemaining = Math.max(0, membership.guestPassesTotal - membership.guestPassesUsed);
+  const registrationStatus = getRegistrationStatus(membership);
 
   return (
     <Card
@@ -163,9 +205,13 @@ const MembershipCard = ({ membership, onOpen }: { membership: MembershipListItem
         ) : (
           <p className="text-sm text-slate-500">
             {membership.familyCount} members ·{" "}
-            <span className={cn("font-semibold", membership.status === "ACTIVE" ? "text-brand-success" : "text-brand-danger")}>
-              {membership.status === "ACTIVE" ? "Active" : "Expired"}
-            </span>
+            {registrationStatus ? (
+              <span className="font-semibold text-neutral-fg">{registrationStatus}</span>
+            ) : (
+              <span className={cn("font-semibold", membership.status === "ACTIVE" ? "text-brand-success" : "text-brand-danger")}>
+                {membership.status === "ACTIVE" ? "Active" : "Expired"}
+              </span>
+            )}
           </p>
         )}
 

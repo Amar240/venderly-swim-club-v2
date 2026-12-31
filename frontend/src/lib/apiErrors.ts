@@ -55,6 +55,19 @@ export const describeStaffError = (error: unknown): string => {
   }
 };
 
+export const describeSettleError = (error: unknown): string => {
+  switch (getErrorCode(error)) {
+    case "REGISTRATION_ALREADY_SETTLED":
+      return "This registration was already settled. Nothing was changed.";
+    case "MEMBERSHIP_NOT_FOUND":
+      return "We couldn't find that registration. Reload the page and try again.";
+    case "VALIDATION_ERROR":
+      return "Write a note of 1 to 500 characters, then try again.";
+    default:
+      return describeAdminError(error);
+  }
+};
+
 export const describePricingError = (error: unknown): string => {
   if (!axios.isAxiosError<{ error?: { message?: string } }>(error) || !error.response) return UNREACHABLE;
   const { status, data } = error.response;

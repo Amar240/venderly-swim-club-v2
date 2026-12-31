@@ -32,6 +32,7 @@ import { useMotion } from "../hooks/useMotion";
 import { useAuth } from "../hooks/useAuth";
 import type { GuestPassAdjustmentReason, MemberDetail, MemberDetailFamilyMember, MemberDetailResponse } from "../lib/api";
 import { slideInRight } from "../lib/motion";
+import { getRegistrationStatus } from "../lib/registrationReview";
 import { cn } from "../lib/utils";
 import { GuestPassBar } from "./GuestPassBar";
 import { StatusDot } from "./StatusDot";
@@ -175,6 +176,7 @@ export const MemberDetailSheet = ({
 
 const HouseholdSheetBody = ({ member, clickedPersonId }: { member: MemberDetail; clickedPersonId: string | null }) => {
   const accountHolder = member.family.find((person) => person.isPrimary) ?? member;
+  const registrationStatus = getRegistrationStatus(member.membership);
   const [localStatus, setLocalStatus] = useState<Record<string, boolean>>({});
   const [guestCount, setGuestCount] = useState(0);
   const [localActiveGuests, setLocalActiveGuests] = useState<Record<string, number>>({});
@@ -391,7 +393,9 @@ const HouseholdSheetBody = ({ member, clickedPersonId }: { member: MemberDetail;
 
       <div className="flex flex-wrap gap-2">
         <Badge className="bg-brand-primary text-white">{member.membership.tier}</Badge>
-        <Badge variant={member.membership.status === "ACTIVE" ? "default" : "destructive"}>{member.membership.status}</Badge>
+        <Badge variant={registrationStatus || member.membership.status === "ACTIVE" ? "neutral" : "destructive"}>
+          {registrationStatus ?? member.membership.status}
+        </Badge>
       </div>
 
       <div className="rounded-xl border border-brand-border bg-brand-background/70 p-4">

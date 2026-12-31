@@ -13,6 +13,7 @@ import {
   replayWebhookEventHandler
 } from "../handlers/adminWebhooks";
 import { getPricingSettings, savePricingSettings } from "../handlers/clubSettings";
+import { listRegistrationsToReview, settleRegistration } from "../handlers/registrationReview";
 import { adminAuth } from "../middleware/adminAuth";
 import { jwtAuth } from "../middleware/jwtAuth";
 import { blockDemoFeature } from "../middleware/demoFeatureGuard";
@@ -30,6 +31,8 @@ export const createAdminRouter = ({ hostsManyClubs }: { hostsManyClubs: boolean 
 
   router.get("/activity", listActivity);
   router.get("/edits", listEditActivity);
+  router.get("/registrations/review", listRegistrationsToReview);
+  router.post("/registrations/:membershipId/resolve", settleRegistration);
 
   router.use(["/staff", "/settings", "/webhooks"], blockDemoFeature);
   router.get("/staff", listStaff);
