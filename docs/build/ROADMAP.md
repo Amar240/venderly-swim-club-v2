@@ -21,10 +21,10 @@ each step stands. Detailed prompts live in the `STEP*` files beside this one.
 | 1 | Venderly admin workspace | Done, committed locally, not pushed | — |
 | 2 | Security fixes | Done, deployed to the sandbox | 1 |
 | 3 | Sandbox deploy | Done 2026-12-30 | 2 |
-| 4 | Connect Graylyn: registration intake and pricing | 4.1, 4.2 and the capture done; next 4.2b, 4.3, 4.3b, 4.4; 4.5 needs a payment capture | 3 |
+| 4 | Connect Graylyn: registration intake and pricing | Done 2026-12-31: form to household to confirmed payment to active member, in the sandbox | 3 |
 | 5 | Restyle the club dashboard in A2 | Not started | 3 |
 | 6 | Installments | Blocked on test A | 4 |
-| 7 | Gate: paired tablet, Poolside mode, QR pass, guest passes | Not started | 4 |
+| 7 | Gate: paired tablet, Poolside mode, QR pass, guest passes | 7.1 written (`STEP7_GATE_PROMPTS.md`) | 4 |
 | 8 | Parties | Blocked on test A or B | 6 |
 | 9 | Finance dashboard, concessions and swim-meet reporting | Not started | 4 |
 | 10 | Member site | Waiting on answers from Dhanush | 7 |
@@ -182,6 +182,11 @@ Found while building 4.3 (2026-12-30), to settle before real registrations open:
   households that have not paid yet.
 - Filters. The Members page filters by tier (Family, Adult, Student); Graylyn's tiers are its
   membership type names, so its households match none of them.
+- Timed jobs. The older jobs (sign-out, clean-up, weekly email) have no lock, and App Runner
+  runs two instances during a deploy, so the Monday email could go out twice. Give them the
+  Postgres lock the payment check uses.
+- HighLevel API version. The client sends 2021-07-28. HighLevel released v4 on 2026-12-23 and no
+  longer maintains the old one. Try v4 and switch the one constant in `src/lib/ghlClient.ts`.
 - Audit rows. A failed invite resend renames its audit row (`src/handlers/platform.ts`, the
   resend-invite handler) so it does not count towards the hourly limit. Audit rows should never
   be changed; write a second row and count from that instead.
