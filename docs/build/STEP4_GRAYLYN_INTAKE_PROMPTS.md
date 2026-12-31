@@ -293,7 +293,10 @@ Checks. Collect every reason that applies, not only the first:
 - unreadable_members
 - count_mismatch: adults or children read from the list differ from "Adult Count"/"Child Count"
 - unknown_membership_type, too_many_adults, too_many_children, too_many_babysitters,
-  owner_now_not_allowed: the problems from priceMembership
+  owner_now_not_allowed: the pricing problems. priceMembership returns only the first one, so
+  add listPricingProblems(rules, household) beside it in src/lib/pricing.ts (and in the
+  frontend copy), returning all of them in the same order, and have priceMembership return the
+  first entry of that list. Intake uses the list.
 - child_over_age: a child older than childMaxAge
 - price_mismatch: priceMembership's total differs from "Calculated Total". Skip when there is
   no total to compare.
