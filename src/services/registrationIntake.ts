@@ -14,6 +14,7 @@ import {
 import { prisma } from "../lib/prisma";
 import { type MemberList, type MemberName, readMemberList } from "../lib/registrationMembers";
 import { hashRegistration, readRegistration, type Registration } from "../lib/registrationPayload";
+import { getNewYorkDateTimeParts } from "../lib/timezone";
 import { REGISTRATION_ENDPOINT } from "../lib/webhookEventLog";
 
 type StoredRegistrationEvent = { id: string; clubId: string; receivedAt: Date; rawPayload: unknown };
@@ -39,6 +40,12 @@ const failed = (reason: string): IntakeOutcome => ({ status: "FAILED", reason })
 const comparableName = ({ firstName, lastName }: MemberName): string =>
   `${firstName} ${lastName}`.trim().replace(/\s+/g, " ").toLowerCase();
 
+/** The season a registration is for when no pricing says so. A pool season is sold from the autumn before. */
+export const guessSeasonYear = (receivedAt: Date): number => {
+  const { year, month } = getNewYorkDateTimeParts(receivedAt);
+  return month >= 9 ? year + 1 : year;
+};
+
 const toHousehold = (registration: Registration, members: MemberList): Household => ({
   typeName: registration.typeName,
   ownerNow: registration.ownerNow,
@@ -61,11 +68,14 @@ const hasPlanMismatch = ({
   );
 };
 
-/** Every reason a person should look at this registration, not only the first. */
+/**
+ * Every reason a person should look at this registration, not only the first.
+ * Without settings, only what the delivery itself shows is checked.
+ */
 export const collectReviewReasons = (
   registration: Registration,
   members: MemberList,
-  settings: IntakeSettings,
+  settings: IntakeSettings | null,
   expectedCents: number | null
 ): ReviewReason[] => {
   const reasons: ReviewReason[] = [];
@@ -75,12 +85,14 @@ export const collectReviewReasons = (
   if (members.counts.adults !== registration.adultCount || members.counts.children !== registration.childCount) {
     reasons.push("count_mismatch");
   }
-  for (const problem of listPricingProblems(settings, toHousehold(registration, members))) {
-    if (problem === "unknown_type") reasons.push("unknown_membership_type");
-    // A list without an adult is already unreadable_members.
-    else if (problem !== "no_adult") reasons.push(problem);
+  if (settings) {
+    for (const problem of listPricingProblems(settings, toHousehold(registration, members))) {
+      if (problem === "unknown_type") reasons.push("unknown_membership_type");
+      // A list without an adult is already unreadable_members.
+      else if (problem !== "no_adult") reasons.push(problem);
+    }
+    if (members.children.some(({ age }) => age > settings.childMaxAge)) reasons.push("child_over_age");
   }
-  if (members.children.some(({ age }) => age > settings.childMaxAge)) reasons.push("child_over_age");
   if (expectedCents !== null && expectedCents !== registration.totalCents) reasons.push("price_mismatch");
   if (hasPlanMismatch(registration)) reasons.push("plan_mismatch");
   return reasons;
@@ -120,11 +132,13 @@ const markProcessed = (tx: Transaction, event: StoredRegistrationEvent) =>
 const createHousehold = async (
   event: StoredRegistrationEvent,
   registration: Registration,
-  settings: IntakeSettings
+  settings: IntakeSettings | null,
+  seasonYear: number
 ): Promise<void> => {
   const members = readMemberList(registration.membersText);
-  const price = priceMembership(settings, toHousehold(registration, members));
-  const expectedCents = "problem" in price ? null : price.totalCents;
+  const price = settings && priceMembership(settings, toHousehold(registration, members));
+  const expectedCents = !price || "problem" in price ? null : price.totalCents;
+  const type = settings && findMembershipType(settings.membershipTypes, registration.typeName);
   const reviewReasons = collectReviewReasons(registration, members, settings, expectedCents);
 
   await prisma.$transaction(async (tx) => {
@@ -132,10 +146,12 @@ const createHousehold = async (
       data: {
         clubId: event.clubId,
         ghlContactId: registration.contactId,
-        seasonYear: settings.seasonYear,
+        seasonYear,
         source: "ghl_registration",
-        tier: findMembershipType(settings.membershipTypes, registration.typeName)?.name ?? registration.typeName,
-        maxMembers: settings.maxAdults + settings.maxChildren,
+        tier: type?.name ?? registration.typeName,
+        maxMembers: settings
+          ? settings.maxAdults + settings.maxChildren
+          : registration.adultCount + registration.childCount,
         status: "INACTIVE",
         paymentStatus: reviewReasons.length > 0 ? "needs_review" : "awaiting_payment",
         // The delivery says what the form worked out, not what was paid.
@@ -231,12 +247,14 @@ const runIntake = async (event: StoredRegistrationEvent): Promise<IntakeOutcome>
   const { registration } = read;
 
   const saved = await prisma.clubSettings.findUnique({ where: { clubId: event.clubId } });
-  const settings = saved && withMembershipTypes(saved);
-  if (!settings || !isPricingComplete(settings)) return failed("pricing_not_set");
+  const pricing = saved && withMembershipTypes(saved);
+  // Unfinished pricing counts as none. The household is saved either way.
+  const settings = isPricingComplete(pricing) ? pricing : null;
+  const seasonYear = settings?.seasonYear ?? guessSeasonYear(event.receivedAt);
 
-  if (await settleRepeatedRegistration(event, registration, settings.seasonYear)) return PROCESSED;
+  if (await settleRepeatedRegistration(event, registration, seasonYear)) return PROCESSED;
   try {
-    await createHousehold(event, registration, settings);
+    await createHousehold(event, registration, settings, seasonYear);
     return PROCESSED;
   } catch (error) {
     if (!isUniqueViolation(error)) throw error;
@@ -244,7 +262,7 @@ const runIntake = async (event: StoredRegistrationEvent): Promise<IntakeOutcome>
 
   // Either the same registration arrived twice at once, or the contact already belongs to a person
   // in this club, such as last season's.
-  return (await settleRepeatedRegistration(event, registration, settings.seasonYear))
+  return (await settleRepeatedRegistration(event, registration, seasonYear))
     ? PROCESSED
     : failed("contact_already_in_club");
 };

@@ -3,6 +3,7 @@ import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { createApp } from "../../src/app";
 import { prisma } from "../../src/lib/prisma";
 import { createWebhookSecret, hashWebhookSecret } from "../../src/lib/webhookSecret";
+import { guessSeasonYear } from "../../src/services/registrationIntake";
 import { registrationDelivery } from "../helpers/registrationSample";
 import { resetDb } from "../helpers/reset";
 import { seedMembership, seedPricing } from "../helpers/seed";
@@ -196,16 +197,57 @@ describe("Registration intake (integration)", () => {
     expect(await readOnlyMembership()).toMatchObject({ tier: "New member, trial year", paymentStatus: "awaiting_payment" });
   });
 
-  it("creates nothing while the club's pricing is not finished", async () => {
-    await prisma.clubSettings.update({ where: { clubId }, data: { membershipTypes: [] } });
-    await deliver();
-    await expectFailedWithNothingSaved("pricing_not_set");
-  });
+  describe.each([
+    ["never saved pricing", () => prisma.clubSettings.delete({ where: { clubId } })],
+    [
+      "has not finished its pricing",
+      // The saved season differs from any guess, to show it is not used.
+      () => prisma.clubSettings.update({ where: { clubId }, data: { membershipTypes: [], seasonYear: 2040 } })
+    ]
+  ])("for a club that %s", (_name, removePricing) => {
+    beforeEach(async () => {
+      await removePricing();
+    });
 
-  it("creates nothing for a club that never saved pricing", async () => {
-    await prisma.clubSettings.delete({ where: { clubId } });
-    await deliver();
-    await expectFailedWithNothingSaved("pricing_not_set");
+    it("creates the household from the delivery, without a price", async () => {
+      await deliver({ "Membership Type": "NEW member, trial year + part owner now" });
+
+      const event = await prisma.webhookEvent.findFirstOrThrow();
+      expect(event).toMatchObject({ status: "PROCESSED", errorMessage: null });
+      const membership = await readOnlyMembership();
+      expect(membership).toMatchObject({
+        seasonYear: guessSeasonYear(event.receivedAt),
+        tier: "NEW member, trial year",
+        maxMembers: 4,
+        status: "INACTIVE",
+        paymentStatus: "awaiting_payment"
+      });
+      expect(membership.paymentData).toMatchObject({
+        expectedCents: null,
+        formTotalCents: 90_200,
+        ownerNow: true,
+        reviewReasons: []
+      });
+      expect(membership.persons).toHaveLength(5);
+    });
+
+    it("still asks for a review when the delivery contradicts itself", async () => {
+      await deliver({ "Child Count": "3" });
+
+      const membership = await readOnlyMembership();
+      expect(membership).toMatchObject({ maxMembers: 5, paymentStatus: "needs_review" });
+      expect(membership.paymentData).toMatchObject({ reviewReasons: ["count_mismatch"], expectedCents: null });
+    });
+
+    it("recognises a registration that arrives again", async () => {
+      await deliver();
+      const before = await readOnlyMembership();
+      await deliver();
+      expect(await readOnlyMembership()).toEqual(before);
+
+      await deliver({ "Child Count": "3" });
+      expect((await readOnlyMembership()).paymentData).toMatchObject({ reviewReasons: ["submitted_again"] });
+    });
   });
 
   it("keeps a delivery it cannot read, naming the field and never its value", async () => {

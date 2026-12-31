@@ -23,7 +23,13 @@ describe("Process a stored registration again (integration)", () => {
       .set("Authorization", `Bearer ${token}`);
 
   const seedEvent = (
-    event: { clubId?: string | null; endpoint?: string; status?: WebhookEventStatus; errorMessage?: string } = {},
+    event: {
+      clubId?: string | null;
+      endpoint?: string;
+      status?: WebhookEventStatus;
+      errorMessage?: string;
+      receivedAt?: Date;
+    } = {},
     changes: Record<string, unknown> = {}
   ) =>
     prisma.webhookEvent.create({
@@ -80,15 +86,40 @@ describe("Process a stored registration again (integration)", () => {
     ]);
   });
 
-  it("fails while pricing is not set, and succeeds once it is saved", async () => {
-    const event = await seedEvent({ status: "FAILED", errorMessage: "pricing_not_set" });
+  it("succeeds without pricing for an event that failed for lack of it, using the season it arrived in", async () => {
+    const event = await seedEvent({
+      status: "FAILED",
+      errorMessage: "pricing_not_set",
+      receivedAt: new Date("2025-10-15T12:00:00Z")
+    });
+
+    const response = await processAgain(event.id);
+
+    expect(response.status).toBe(200);
+    expect(response.body.data.event).toMatchObject({ status: "PROCESSED", errorMessage: null });
+    expect(await prisma.membership.findMany({ include: { persons: true } })).toEqual([
+      expect.objectContaining({
+        seasonYear: 2026,
+        paymentData: expect.objectContaining({ expectedCents: null }),
+        persons: expect.objectContaining({ length: 5 })
+      })
+    ]);
+  });
+
+  it("records a failure, and succeeds once its cause is gone", async () => {
+    await seedPricing(clubId, SEASON);
+    const event = await seedEvent({}, { "Child Count": "two" });
+    const reason = "unreadable_registration: Child Count";
 
     const early = await processAgain(event.id);
     expect(early.status).toBe(200);
-    expect(early.body.data.event).toMatchObject({ status: "FAILED", errorMessage: "pricing_not_set" });
+    expect(early.body.data.event).toMatchObject({ status: "FAILED", errorMessage: reason });
     expect(await prisma.membership.count()).toBe(0);
 
-    await seedPricing(clubId, SEASON);
+    await prisma.webhookEvent.update({
+      where: { id: event.id },
+      data: { rawPayload: registrationDelivery() as object }
+    });
     expect((await processAgain(event.id)).body.data.event).toMatchObject({ status: "PROCESSED", errorMessage: null });
     expect(await prisma.membership.count()).toBe(1);
     expect((await readAuditRows(STARTED)).map(({ metadata }) => metadata)).toEqual([
@@ -96,7 +127,7 @@ describe("Process a stored registration again (integration)", () => {
       { eventId: event.id }
     ]);
     expect((await readAuditRows(ENDED)).map(({ metadata }) => metadata)).toEqual([
-      { eventId: event.id, outcome: "FAILED", reason: "pricing_not_set" },
+      { eventId: event.id, outcome: "FAILED", reason },
       { eventId: event.id, outcome: "PROCESSED", reason: null }
     ]);
   });

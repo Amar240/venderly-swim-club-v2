@@ -7,8 +7,6 @@ export const describeRegistrationFailure = (reason: string | null): string => {
     return `The field "${reason.slice(UNREADABLE.length)}" is missing or cannot be read. View the registration to see what arrived.`;
   }
   switch (reason) {
-    case "pricing_not_set":
-      return "The club has not finished its pricing. Ask a club admin to save it, then process this again.";
     case "contact_already_in_club":
       return "This contact already belongs to a member of the club, such as last season's. Renewals cannot be processed yet.";
     case "processing_error":
