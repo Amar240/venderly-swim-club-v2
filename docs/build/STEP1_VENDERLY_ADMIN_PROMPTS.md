@@ -428,3 +428,32 @@ nothing changes; a club's staff row never gets the flag; self-removal and last-a
 refused; a removed admin's next request is refused; the invite limit; audit rows written and
 never updated. Run lint, typecheck, unit and integration tests. Do not commit, push or deploy.
 ```
+
+## Prompt 8 — A switched-off staff member loses access at once
+
+Found while building Prompt 7: a session lasts 8 hours and club routes do not look at the
+database, so a lifeguard or club admin who was switched off keeps working until the token ends.
+Venderly admins and demo sessions are already checked on every request.
+
+```
+Read CLAUDE.md first, then src/middleware/jwtAuth.ts and its tests.
+
+Every request from a staff session is refused once that staff member is switched off or their
+club is closed.
+
+- In jwtAuth, for every session that is not already checked there (Venderly admins, demos),
+  look up the staff row by id on each request: it must exist, be active, belong to the club in
+  the token, still hold the role in the token, and its club must be active. Otherwise answer
+  the same 401 an expired token gets, so the screen sends the person to sign in.
+- One indexed query per request, selecting only the fields needed. No cache: a cache would
+  bring the gap back.
+- Tell me which routes use jwtAuth, so I know what this adds a query to, and whether any
+  background or webhook path builds a staff session by hand.
+- The gate keeps working when one tablet is signed in for a whole day: nothing here shortens
+  a healthy session.
+
+Tests: a switched-off staff member's next request is refused; a role changed from admin to
+staff is refused on admin routes at once; a closed club refuses its staff; an active staff
+member is unaffected; existing tests that build tokens by hand are updated to use real rows.
+Run lint, typecheck, unit and integration tests. Do not commit, push or deploy.
+```
