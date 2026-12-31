@@ -374,3 +374,57 @@ Agreed design, to be turned into prompts when we build the poolside screens:
 - **Staff PIN login on unpaired devices is removed** once Poolside mode ships.
 - "Remember this device for 30 days" for admins, automatic end-of-season expiry of staff access
   and paired devices, and check-in that tolerates a few minutes offline.
+
+## Prompt 7 — The Venderly team: invite and remove Venderly admins
+
+Today the first Venderly admin is created from settings at server start, and there is no way to
+add a second one. Ryan and others need their own sign-in to the Venderly workspace.
+
+```
+Read CLAUDE.md and docs/design/DESIGN_SYSTEM.md first, then src/lib/platformBootstrap.ts,
+src/lib/adminInvite.ts, src/routes/platform.ts and the sign-in code for Venderly admins.
+
+A Venderly admin can invite and remove other Venderly admins. This is the highest level of
+access in the product, so every step is recorded and nothing happens silently.
+
+Before writing code, tell me:
+1. How a club admin invite works today from the email to the first sign-in, and what a Venderly
+   admin's first sign-in requires (code, password rules).
+2. What happens today when an email is already on a staff row, in any club, active or not, and
+   whether a staff row is ever deleted.
+Wait for my reply before building.
+
+Rules:
+- A Venderly admin is a staff row in the internal club with isPlatformAdmin true, as today.
+  Never set that flag on a row of a customer club, and never promote an existing account: an
+  email that is already on any staff row is refused with a message that says where it is used
+  ("already an admin of <club name>") so the person inviting knows what to change.
+- An invited Venderly admin signs in the same way the first one does: emailed code, then a
+  password under the existing rules, set at first sign-in. The invite link or code expires as
+  club admin invites do, and can be sent again.
+- Removing a Venderly admin takes effect at once: the account is switched off, cannot sign in,
+  and any session it holds stops working on its next request. Tell me how sessions are ended
+  today and whether that is already true.
+- Nobody can remove themselves, and the last active Venderly admin cannot be removed.
+- At most 10 invites an hour across the workspace, using the existing limits.
+
+API, Venderly admins only:
+- GET /api/v1/platform/team  lists Venderly admins: name, email, active or invited, when they
+  were added and by whom, last sign-in if it is known.
+- POST /api/v1/platform/team/invites  { name, email }
+- POST /api/v1/platform/team/:staffId/resend-invite
+- POST /api/v1/platform/team/:staffId/remove
+Audit rows for each: "platform.admin.invited", "platform.admin.invite_resent",
+"platform.admin.removed", with the actor and the target's id and email. Write a new row each
+time; never edit one.
+
+Frontend: a "Team" item in the Venderly workspace menu under Clubs. A table of the team, an
+"Invite a Venderly admin" form with a line that says plainly what this access allows ("Can
+create clubs, connect them to GoHighLevel and read registrations for every club"), resend for
+people who have not signed in yet, and "Remove" with a confirmation that names the person.
+
+Tests: only Venderly admins can use any of it; an email already on a staff row is refused and
+nothing changes; a club's staff row never gets the flag; self-removal and last-admin removal
+refused; a removed admin's next request is refused; the invite limit; audit rows written and
+never updated. Run lint, typecheck, unit and integration tests. Do not commit, push or deploy.
+```
