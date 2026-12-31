@@ -1,0 +1,151 @@
+<div id="gcgp">
+  <h3 class="gcgp-title">Guest passes</h3>
+  <p class="gcgp-note" id="gcgp-note"></p>
+  <div class="gcgp-row">
+    <span id="gcgp-adults-label"></span>
+    <span class="gcgp-step">
+      <button type="button" data-k="adults" data-d="-1" aria-label="One fewer adult guest pass">&minus;</button>
+      <output id="gcgp-adults" aria-live="polite">0</output>
+      <button type="button" data-k="adults" data-d="1" aria-label="One more adult guest pass">+</button>
+    </span>
+  </div>
+  <div class="gcgp-row">
+    <span id="gcgp-children-label"></span>
+    <span class="gcgp-step">
+      <button type="button" data-k="children" data-d="-1" aria-label="One fewer child guest pass">&minus;</button>
+      <output id="gcgp-children" aria-live="polite">0</output>
+      <button type="button" data-k="children" data-d="1" aria-label="One more child guest pass">+</button>
+    </span>
+  </div>
+  <p class="gcgp-total" id="gcgp-total"></p>
+  <p class="gcgp-msg" id="gcgp-msg" role="alert" hidden></p>
+</div>
+<style>
+  #gcgp { font-family: inherit; color: #1f2933; }
+  #gcgp .gcgp-title { margin: 0 0 4px; font-size: 18px; font-weight: 600; }
+  #gcgp .gcgp-note { margin: 0 0 14px; font-size: 14px; color: #52606d; }
+  #gcgp .gcgp-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-top: 1px solid #e4e7eb; font-size: 16px; }
+  #gcgp .gcgp-step { display: inline-flex; align-items: center; gap: 12px; }
+  #gcgp .gcgp-step button { width: 44px; height: 44px; border: 1px solid #9aa5b1; border-radius: 8px; background: #fff; font-size: 22px; line-height: 1; cursor: pointer; }
+  #gcgp .gcgp-step button:disabled { opacity: .4; cursor: default; }
+  #gcgp .gcgp-step output { min-width: 28px; text-align: center; font-size: 18px; font-weight: 600; }
+  #gcgp .gcgp-total { margin: 14px 0 0; padding-top: 12px; border-top: 1px solid #e4e7eb; font-size: 18px; font-weight: 600; }
+  #gcgp .gcgp-msg { margin: 12px 0 0; padding: 12px; border-radius: 8px; background: #fbeae8; color: #a32d2d; font-size: 15px; }
+</style>
+<script>
+(function () {
+  /* ===== Settings. Change prices here and in Splash Manager's Pricing page together. ===== */
+  var CFG = {
+    adultPrice: 10,
+    childPrice: 5,
+    maxEach: 20,
+    clubEmail: 'president@graylyngators.com',
+    fields: { adults: 'Guest Adult Passes', children: 'Guest Child Passes', total: 'Guest Pass Total' }
+  };
+  /* ====================================================================================== */
+  var root = document.getElementById('gcgp');
+  if (!root || root.dataset.on) return;
+  root.dataset.on = '1';
+  var count = { adults: 0, children: 0 };
+  var $ = function (id) { return document.getElementById(id); };
+  var money = function (n) { return '$' + n.toFixed(2).replace(/\.00$/, ''); };
+
+  /* ---------- HighLevel's own fields ---------- */
+  function norm(s) { return String(s || '').replace(/\*/g, '').replace(/\s+/g, ' ').trim().toLowerCase(); }
+  function wrap(e) { return e.closest('.form-field-wrapper, .form-builder--item'); }
+  function find(key) {
+    var k = norm(key);
+    var els = Array.prototype.filter.call(document.querySelectorAll('input, textarea'), function (e) { return !e.closest('#gcgp'); });
+    var i, e, w, l;
+    for (i = 0; i < els.length; i++) {
+      e = els[i];
+      if ([e.name, e.id, e.placeholder, e.getAttribute('aria-label')].some(function (v) { return norm(v) === k; })) return e;
+    }
+    for (i = 0; i < els.length; i++) {
+      e = els[i]; w = wrap(e); l = w && w.querySelector('label');
+      if (l && norm(l.textContent) === k) return e;
+    }
+    return null;
+  }
+  function amountField() {
+    return document.querySelector('input[aria-label="Other amount"]') ||
+      document.querySelector('.payment-block input.form-control, .payment-input-container input');
+  }
+  function set(el, v) {
+    v = String(v);
+    if (!el || el.value === v) return;
+    var proto = el.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+    Object.getOwnPropertyDescriptor(proto, 'value').set.call(el, v);
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+    el.dispatchEvent(new Event('change', { bubbles: true }));
+  }
+
+  /* ---------- fixed text ---------- */
+  $('gcgp-note').textContent = 'Guests come in with a member. Passes are added to your household as soon as you pay.';
+  $('gcgp-adults-label').textContent = 'Adult guest pass (' + money(CFG.adultPrice) + ')';
+  $('gcgp-children-label').textContent = 'Child guest pass (' + money(CFG.childPrice) + ')';
+
+  function total() { return count.adults * CFG.adultPrice + count.children * CFG.childPrice; }
+
+  function update() {
+    var t = total();
+    $('gcgp-adults').textContent = count.adults;
+    $('gcgp-children').textContent = count.children;
+    $('gcgp-total').textContent = t ? 'Total: ' + money(t) : 'Choose how many passes you want.';
+    Array.prototype.forEach.call(root.querySelectorAll('button[data-k]'), function (b) {
+      var n = count[b.getAttribute('data-k')] + Number(b.getAttribute('data-d'));
+      b.disabled = n < 0 || n > CFG.maxEach;
+    });
+    var out = { adults: count.adults, children: count.children, total: t ? t.toFixed(2) : '' };
+    Object.keys(CFG.fields).forEach(function (k) {
+      var f = find(CFG.fields[k]);
+      if (!f) return;
+      set(f, out[k]);
+      var w = wrap(f);
+      if (w && w.style.display !== 'none') w.style.display = 'none';
+    });
+    var amt = amountField();
+    if (amt) { amt.readOnly = true; amt.title = 'Calculated from your guest passes'; set(amt, t ? t.toFixed(2) : ''); }
+  }
+
+  /* ---------- check everything before HighLevel charges the card ---------- */
+  function problem() {
+    update();
+    var missing = Object.keys(CFG.fields).some(function (k) { return !find(CFG.fields[k]); });
+    if (!amountField() || missing) {
+      return 'Online guest passes aren\u2019t ready yet, so your card has not been charged. Please email ' + CFG.clubEmail + '.';
+    }
+    return total() ? '' : 'Choose at least one guest pass.';
+  }
+  function show(text) { var m = $('gcgp-msg'); m.textContent = text; m.hidden = !text; }
+
+  root.addEventListener('click', function (e) {
+    var b = e.target.closest && e.target.closest('button[data-k]');
+    if (!b || b.disabled) return;
+    count[b.getAttribute('data-k')] += Number(b.getAttribute('data-d'));
+    show('');
+    update();
+  });
+
+  function isSubmit(el) {
+    var b = el && el.closest && el.closest('button, input[type="submit"]');
+    if (!b || b.closest('#gcgp')) return false;
+    return b.type === 'submit' || /button-element|submit/i.test(b.className || '') || /buy|pay|submit/i.test(b.textContent || b.value || '');
+  }
+  function guard(e) {
+    if (e.type === 'click' && !isSubmit(e.target)) return;
+    var p = problem();
+    show(p);
+    if (!p) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    $('gcgp-msg').scrollIntoView && $('gcgp-msg').scrollIntoView({ block: 'center' });
+  }
+  document.addEventListener('click', guard, true);
+  document.addEventListener('submit', guard, true);
+
+  update();
+  /* HighLevel draws its fields after this block, so keep them filled and hidden. */
+  setInterval(update, 700);
+})();
+</script>
