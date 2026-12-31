@@ -169,3 +169,16 @@ Known limit of the sandbox: it runs in pilot mode, where the gate webhooks (chec
 guest pass) and webhook replay are off. Staff management and Form submissions work for real club
 admins since 2026-12-30. Before Graylyn's gate goes live, their club needs a service running in
 full mode (Step 11).
+
+Found while building 4.3 (2026-12-30), to settle before real registrations open:
+
+- Renewals. A person keeps the payer's GoHighLevel contact id, unique per club, so the same
+  family's second season cannot be saved as a new person. Until a season-rollover design exists,
+  such a registration is kept and marked FAILED with `contact_already_in_club`.
+- Stored registrations. PROCESSED and RECEIVED events are deleted after 90 days; FAILED ones
+  are kept forever with the family's details. Decide a limit for FAILED ones, and stop deleting
+  RECEIVED ones unprocessed.
+- Counts. "New members today", the weekly email and Venderly's membership count include
+  households that have not paid yet.
+- Filters. The Members page filters by tier (Family, Adult, Student); Graylyn's tiers are its
+  membership type names, so its households match none of them.

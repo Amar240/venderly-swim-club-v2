@@ -388,6 +388,13 @@ Each reason in plain words, for example "The form charged $902, but your prices 
 A "Mark as settled" action asks for the note. Empty state: "Nothing needs review."
 Follow docs/design/reference/members.html.
 
+Labels. Today the Members page shows every INACTIVE membership as "Expired" in red, and the
+member details show a red "INACTIVE" badge. A registration that is waiting is not expired. For a
+membership with source "ghl_registration" show "Awaiting payment" or "Needs review" from its
+paymentStatus, in a neutral colour, on the Members page and in the member details. Tell me
+which counts ("New members today", the weekly email, Venderly's club membership count) include
+these households, and do not change those counts in this piece.
+
 Integration tests: staff role refused, other club's membership refused, note required, log row
 written, status untouched. Run lint, typecheck, unit and integration tests.
 ```
