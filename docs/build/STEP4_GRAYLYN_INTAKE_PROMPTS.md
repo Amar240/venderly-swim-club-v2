@@ -399,10 +399,87 @@ Integration tests: staff role refused, other club's membership refused, note req
 written, status untouched. Run lint, typecheck, unit and integration tests.
 ```
 
-## Piece 4.5 — Confirm the payment (not written yet)
+## Prompt 4.5a — Connect a club to GoHighLevel's API (after 4.4 is committed)
 
-Needs one more capture first: a second workflow in Graylyn's sub-account on the Payment
-Received trigger, posting to the sandbox, so we can see what GoHighLevel sends about a payment
-(amount, transaction id, contact id). The prompt is written from that sample. It will match the
-payment to the membership by contact, record the amount and the transaction id, and only then
-set "paid" and make the membership active.
+Read `docs/integration/DATA_SOURCES_AND_FEATURES.md` for why. This piece needs no real token to
+build: every test uses a stand-in for GoHighLevel.
+
+```
+Read CLAUDE.md, docs/integration/DATA_SOURCES_AND_FEATURES.md and docs/design/DESIGN_SYSTEM.md first.
+
+Step 4, piece 5a. A Venderly admin stores a club's GoHighLevel Private Integration token, and the
+app can use it to ask GoHighLevel questions. Nothing reads payments yet; that is piece 5b.
+
+Before writing code, open HighLevel's API documentation for "List Transactions"
+(GET /payments/transactions) and "Get Forms Submissions" (GET /forms/submissions) and tell me
+the exact required query parameters of each. Do not guess a parameter. If you cannot reach the
+documentation, stop and say so.
+
+Storing the token.
+- One additive migration: model ClubIntegration, table club_integrations: id, clubId, provider
+  (text, "ghl" for now), unique on (clubId, provider), ciphertext, iv, authTag (all text,
+  base64), keyVersion Int, tokenLast4, setByStaffId, setAt, lastCheckedAt DateTime?,
+  lastCheckResult Json?. onDelete Cascade from Club.
+- src/lib/secretBox.ts: AES-256-GCM. The key comes from the environment variable
+  INTEGRATION_ENCRYPTION_KEY (32 random bytes, base64). Bind each secret to its club and
+  provider with additional authenticated data, so a row copied to another club cannot be opened.
+  keyVersion is 1 for now and is stored so the key can be rotated later.
+- When INTEGRATION_ENCRYPTION_KEY is missing or not 32 bytes, the server still starts, the
+  connection routes answer 503 INTEGRATIONS_NOT_CONFIGURED with a plain message, and one warning
+  is logged at start. Add the variable to .env.example with a note on how to generate it. Never
+  put a real key in the repo.
+- The token is never returned by any route, never logged, never put in an error message or an
+  audit row. Only tokenLast4 and setAt may be shown.
+
+GoHighLevel client, src/lib/ghlClient.ts, the only place that calls GoHighLevel:
+- Base https://services.leadconnectorhq.com, header Version: 2021-07-28, bearer token.
+- 10 second timeout. Retries on 429 and 5xx, at most 3 tries, with backoff that honours
+  Retry-After. No retry on other 4xx.
+- Errors are named: unauthorized (401), missing_scope (403), rate_limited, unavailable,
+  bad_response. Log the name, the path and the status only, never the token or a response body.
+- The fetch function is injected, so tests never touch the network.
+
+API, Venderly admins only, in src/routes/platform.ts beside the webhook secret routes:
+- PUT /api/v1/platform/clubs/:id/ghl-token  { token }
+  The token is 20 to 300 characters with no spaces. Saves it encrypted, replacing any earlier
+  one, and writes the audit row "club.ghl_token.set" with tokenLast4 only.
+- DELETE /api/v1/platform/clubs/:id/ghl-token  removes it. Audit row "club.ghl_token.removed".
+- POST /api/v1/platform/clubs/:id/ghl-token/test
+  Needs the club's ghlLocationId and a stored token. Makes one small read of transactions and
+  one of form submissions (limit 1 each) and answers which worked:
+  { payments: "ok" | "missing_scope" | "unauthorized" | "unavailable", forms: the same }.
+  It returns no data from GoHighLevel, only these results. Saves them with the time in
+  lastCheckResult and lastCheckedAt. Audit row "club.ghl_token.tested" with the results.
+- The club list and club panel data gain: ghlToken: { isSet, tokenLast4, setAt, lastCheckedAt,
+  lastCheckResult } and nothing else about the token.
+- 404 for the internal club and for unknown clubs, as the other platform routes do.
+
+Frontend, in the club panel's "GoHighLevel connection" section, under the webhook secret:
+- "API token": "Not set", or "Set Dec 31 · ends in ab12".
+- "Set token" / "Replace token" opens a dialog with one password-type field (autocomplete off,
+  no spellcheck) and the text "Create a Private Integration in the club's GoHighLevel
+  sub-account and paste its token here. It is stored encrypted and never shown again."
+- "Test connection" shows two lines: "Can read payments" and "Can read form submissions", each
+  with a plain result and, for a missing scope, which scope to add
+  (payments/transactions.readonly, forms.readonly).
+- "Remove token" asks first.
+
+Tests.
+Unit: secretBox round trip; a secret opened with another club's id fails; a tampered ciphertext
+fails; a wrong-size key is refused. ghlClient: headers sent, timeout, retry on 429 with
+Retry-After, no retry on 401, error names, and that no log line contains the token.
+Integration: not a Venderly admin refused; token never present in any response body or audit
+row; replace and remove; test route results for ok, 401 and 403 from a stand-in; 503 when the
+key is not configured; internal club 404.
+Run lint, typecheck, unit and integration tests. Do not commit, push or deploy.
+```
+
+## Piece 4.5b — Confirm the payment (needs one real sample first)
+
+The app looks up the family's payment in GoHighLevel's transactions, records the amount and the
+transaction id under `paymentData.confirmedPayment`, and only then sets "paid" and makes the
+membership active. The prompt is written from one real test-mode transaction, because the
+documentation does not say whether amounts are dollars or cents, or how a form payment names its
+source. Getting that sample needs a Private Integration token for Graylyn's sub-account with the
+scopes `payments/transactions.readonly` and `forms.readonly`, set through 4.5a's screen. In the
+sandbox only test-mode transactions may be read.
