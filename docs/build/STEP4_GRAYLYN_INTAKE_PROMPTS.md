@@ -474,6 +474,41 @@ key is not configured; internal club 404.
 Run lint, typecheck, unit and integration tests. Do not commit, push or deploy.
 ```
 
+## Prompt 4.5b-sample — Fetch one test-mode payment to design from (after 4.5a is deployed)
+
+```
+Read CLAUDE.md and docs/integration/DATA_SOURCES_AND_FEATURES.md first.
+
+Step 4, piece 5b-sample. Payment confirmation has to be built from what GoHighLevel really
+returns, so a Venderly admin can fetch the transactions of one contact, in test mode only.
+
+GoHighLevel client: add listTransactionsForContact(locationId, contactId), which calls
+GET /payments/transactions with altId, altType=location, contactId and limit=10 and returns the
+parsed body. Before writing it, confirm in HighLevel's documentation that contactId is a real
+query parameter of that call. If it is not, stop and tell me.
+
+Route, Venderly admins only:
+POST /api/v1/platform/clubs/:id/ghl-token/sample-transactions  { contactId }
+- contactId is 10 to 40 letters and digits.
+- Needs the club's ghlLocationId and stored token; the same errors as the test route otherwise.
+- Find the list of transactions in the body. If any item is not clearly test mode (its liveMode
+  is anything other than false or "false", or the field is missing), return nothing from
+  GoHighLevel and answer 409 LIVE_PAYMENTS_PRESENT: "This contact has live payments. Samples can
+  only be taken from a test contact."
+- Otherwise return the body as GoHighLevel sent it, with Cache-Control: no-store.
+- Nothing from the body is saved or logged. Audit row "club.ghl_token.sampled" with the contact
+  id and the number of transactions.
+
+Frontend, in the API token box: "Fetch test payments" opens a small dialog asking for a contact
+id, with the text "Use a test contact only. The result may hold a name and an email." On
+success it offers the JSON as a download, like the registration viewer does. Show the 409
+message as it is.
+
+Tests with a stand-in: all test mode returns the body; one live item returns 409 and no data; a
+missing liveMode returns 409; not a Venderly admin refused; nothing saved; audit row written.
+Run lint, typecheck, unit and integration tests. Do not commit, push or deploy.
+```
+
 ## Piece 4.5b — Confirm the payment (needs one real sample first)
 
 The app looks up the family's payment in GoHighLevel's transactions, records the amount and the
