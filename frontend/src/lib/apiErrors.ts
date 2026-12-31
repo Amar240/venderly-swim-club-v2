@@ -70,7 +70,22 @@ export const describeStaffError = (error: unknown): string => {
   }
 };
 
+const ACCEPT_PAYMENT_ERRORS: Record<string, string> = {
+  PAYMENT_NOT_ACCEPTABLE: "There is no longer a payment to accept here. Close this and reload the page.",
+  PAYMENT_NOT_FOUND: "GoHighLevel no longer shows this payment, so nothing was changed. Ask Venderly to help.",
+  PAYMENT_REFUNDED: "This payment was refunded, so nothing was changed. Untick the box to settle without it.",
+  PAYMENT_NOT_SUCCEEDED: "This payment did not go through, so nothing was changed. Untick the box to settle without it.",
+  PAYMENT_WRONG_MODE: "This is a test payment, or a live one where only test payments count. Nothing was changed. Ask Venderly to help.",
+  PAYMENT_CHANGED: "The amount of this payment has changed, so nothing was changed here. Ask Venderly to help.",
+  PAYMENT_ALREADY_USED: "This payment already belongs to another household, so nothing was changed. Ask Venderly to help.",
+  GHL_NOT_CONNECTED: "GoHighLevel is not connected for this club, so nothing was changed. Ask Venderly to connect it.",
+  GHL_TOKEN_REFUSED: "GoHighLevel refused the connection, so nothing was changed. Ask Venderly to help.",
+  GHL_UNAVAILABLE: "GoHighLevel could not be reached, so nothing was changed. Wait a moment, then try again."
+};
+
 export const describeSettleError = (error: unknown): string => {
+  const acceptError = ACCEPT_PAYMENT_ERRORS[getErrorCode(error) ?? ""];
+  if (acceptError) return acceptError;
   switch (getErrorCode(error)) {
     case "REGISTRATION_ALREADY_SETTLED":
       return "This registration was already settled. Nothing was changed.";

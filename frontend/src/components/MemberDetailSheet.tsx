@@ -35,6 +35,7 @@ import { slideInRight } from "../lib/motion";
 import { getRegistrationStatus } from "../lib/registrationReview";
 import { cn } from "../lib/utils";
 import { GuestPassBar } from "./GuestPassBar";
+import { RegistrationPayment } from "./RegistrationPayment";
 import { StatusDot } from "./StatusDot";
 import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
@@ -397,6 +398,14 @@ const HouseholdSheetBody = ({ member, clickedPersonId }: { member: MemberDetail;
           {registrationStatus ?? member.membership.status}
         </Badge>
       </div>
+
+      {member.membership.source === "ghl_registration" ? (
+        <RegistrationPayment
+          key={member.membership.membershipId}
+          membership={member.membership}
+          canCheck={isAdmin}
+        />
+      ) : null}
 
       <div className="rounded-xl border border-brand-border bg-brand-background/70 p-4">
         {member.membership.guestPassesTotal === 0 ? (

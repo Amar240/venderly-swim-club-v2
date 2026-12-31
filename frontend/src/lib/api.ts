@@ -163,6 +163,7 @@ export interface MembershipListItem {
   status: string;
   source: string;
   paymentStatus: string;
+  needsPaymentHelp: boolean;
   guestPassesTotal: number;
   guestPassesUsed: number;
   familyCount: number;
@@ -227,6 +228,9 @@ export interface MemberDetail {
     status: string;
     source: string;
     paymentStatus: string;
+    /** True when only Venderly can sort out the payment, such as after a refund. */
+    needsPaymentHelp: boolean;
+    confirmedPayment: { amountCents: number; paidAt: string } | null;
     startsAt: string | null;
     endsAt: string | null;
     addressStreet: string;
@@ -748,6 +752,11 @@ export interface RegistrationToReview {
   formTotalCents: number | null;
   overAgeChildAge: number | null;
   reasons: string[];
+  dueCents: number | null;
+  /** The payment that was found when its amount was not the amount due. */
+  paidCents: number | null;
+  canAcceptPayment: boolean;
+  needsPaymentHelp: boolean;
   submittedAt: string | null;
 }
 
@@ -756,8 +765,24 @@ export const fetchRegistrationsToReview = async (): Promise<RegistrationToReview
   return response.data.data;
 };
 
-export const settleRegistration = async (membershipId: string, note: string): Promise<void> => {
-  await api.post(`/admin/registrations/${membershipId}/resolve`, { note });
+export interface SettleRegistrationInput {
+  membershipId: string;
+  note: string;
+  acceptPayment: boolean;
+}
+
+export const settleRegistration = async ({ membershipId, ...body }: SettleRegistrationInput): Promise<void> => {
+  await api.post(`/admin/registrations/${membershipId}/resolve`, body);
+};
+
+export interface PaymentCheck {
+  outcome: string;
+  paymentStatus: string;
+}
+
+export const checkRegistrationPayment = async (membershipId: string): Promise<PaymentCheck> => {
+  const response = await api.post<{ data: PaymentCheck }>(`/admin/registrations/${membershipId}/check-payment`);
+  return response.data.data;
 };
 
 export interface PricingInput {

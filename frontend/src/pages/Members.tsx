@@ -13,7 +13,7 @@ import { useAuth } from "../hooks/useAuth";
 import { useMemberships } from "../hooks/useMembers";
 import { useRegistrationsToReview } from "../hooks/useRegistrationReview";
 import type { MembershipListItem } from "../lib/api";
-import { getRegistrationStatus } from "../lib/registrationReview";
+import { ASK_VENDERLY_ABOUT_PAYMENT, getRegistrationStatus } from "../lib/registrationReview";
 import { cn } from "../lib/utils";
 
 const IN_POOL_FILTER = "In pool";
@@ -214,6 +214,8 @@ const MembershipCard = ({ membership, onOpen }: { membership: MembershipListItem
             )}
           </p>
         )}
+
+        {membership.needsPaymentHelp ? <p className="text-support text-muted-foreground">{ASK_VENDERLY_ABOUT_PAYMENT}</p> : null}
 
         <p className="flex items-center gap-1.5 text-xs text-slate-500">
           <Ticket className="h-3.5 w-3.5 shrink-0" aria-hidden />

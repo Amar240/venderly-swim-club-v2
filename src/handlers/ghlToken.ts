@@ -1,13 +1,14 @@
 import type { RequestHandler } from "express";
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
-import { createGhlClient, GhlError, type GhlErrorName } from "../lib/ghlClient";
-import { describeGhlToken, GHL_PROVIDER, ghlTokenSelect } from "../lib/ghlToken";
+import { GhlError, type GhlErrorName } from "../lib/ghlClient";
+import { describeGhlToken, GHL_PROVIDER, ghlIntegrationKey, ghlTokenSelect } from "../lib/ghlToken";
 import { findTransactions, isTestModeTransaction } from "../lib/ghlTransactions";
 import { prisma } from "../lib/prisma";
-import { isIntegrationKeyUsable, openSecret, type SealedSecret, sealSecret } from "../lib/secretBox";
+import { isIntegrationKeyUsable, sealSecret } from "../lib/secretBox";
 import { HttpError } from "../middleware/errorHandler";
 import type { StaffResponse } from "../middleware/jwtAuth";
+import { connectClub, tokenNotSet } from "../services/ghlConnection";
 
 type CheckResult = "ok" | "missing_scope" | "unauthorized" | "unavailable";
 
@@ -27,10 +28,6 @@ const sampleSchema = z.object({
     .string({ required_error: "Enter the contact ID", invalid_type_error: "Enter the contact ID" })
     .regex(/^[A-Za-z0-9]{10,40}$/, "The contact ID must be 10 to 40 letters and digits")
 });
-
-const integrationKey = (clubId: string) => ({ clubId_provider: { clubId, provider: GHL_PROVIDER } });
-
-const tokenNotSet = () => new HttpError(409, "GHL_TOKEN_NOT_SET", "This club has no GoHighLevel token. Set one first.");
 
 const lockClub = (tx: Prisma.TransactionClient, clubId: string) =>
   tx.$queryRaw`SELECT id FROM clubs WHERE id = ${clubId} FOR UPDATE`;
@@ -67,7 +64,7 @@ export const setGhlToken: RequestHandler = async (req, res, next) => {
     const integration = await prisma.$transaction(async (tx) => {
       await lockClub(tx, clubId);
       const integration = await tx.clubIntegration.upsert({
-        where: integrationKey(clubId),
+        where: ghlIntegrationKey(clubId),
         create: { ...saved, clubId, provider: GHL_PROVIDER },
         update: saved,
         select: ghlTokenSelect
@@ -108,36 +105,6 @@ export const removeGhlToken: RequestHandler = async (req, res, next) => {
   } catch (error) {
     next(error);
   }
-};
-
-const openToken = (sealed: SealedSecret, clubId: string): string => {
-  try {
-    return openSecret(sealed, { clubId, provider: GHL_PROVIDER });
-  } catch {
-    throw new HttpError(409, "GHL_TOKEN_UNREADABLE", "The saved token can no longer be read. Replace the token.");
-  }
-};
-
-/** What it takes to call GoHighLevel for a club, or the reason that it is not possible yet. */
-const connectClub = async (clubId: string) => {
-  const integration = await prisma.clubIntegration.findUnique({
-    where: integrationKey(clubId),
-    select: {
-      ciphertext: true,
-      iv: true,
-      authTag: true,
-      keyVersion: true,
-      club: { select: { ghlLocationId: true } }
-    }
-  });
-  if (!integration) throw tokenNotSet();
-  const { club, ...sealed } = integration;
-  if (!club.ghlLocationId) {
-    throw new HttpError(409, "GHL_LOCATION_NOT_SET", "This club has no GoHighLevel location ID. Set it first.");
-  }
-
-  const client = createGhlClient({ token: openToken(sealed, clubId), fetch: globalThis.fetch });
-  return { client, locationId: club.ghlLocationId, ciphertext: sealed.ciphertext };
 };
 
 const readCheckResult = async (check: Promise<void>): Promise<CheckResult> => {

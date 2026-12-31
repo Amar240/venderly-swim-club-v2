@@ -300,7 +300,7 @@ describe("GoHighLevel token API (integration)", () => {
         altId: TEST_GHL_LOCATION_ID,
         altType: "location",
         contactId,
-        limit: "10"
+        limit: "50"
       });
     });
 

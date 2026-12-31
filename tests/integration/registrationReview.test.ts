@@ -79,7 +79,10 @@ describe("Registrations that need review (integration)", () => {
       membershipType: "New member, trial year",
       adults: 2,
       children: 2,
-      expectedCents: 90_200
+      expectedCents: 90_200,
+      paidCents: null,
+      canAcceptPayment: false,
+      needsPaymentHelp: false
     };
     expect(response.body).toEqual({
       status: "ok",
@@ -88,6 +91,7 @@ describe("Registrations that need review (integration)", () => {
           ...row,
           membershipId: older.id,
           formTotalCents: 90_200,
+          dueCents: 90_200,
           overAgeChildAge: 21,
           reasons: ["child_over_age"],
           submittedAt: "2026-12-29T15:00:00.000Z"
@@ -96,6 +100,7 @@ describe("Registrations that need review (integration)", () => {
           ...row,
           membershipId: newer.id,
           formTotalCents: 80_200,
+          dueCents: 80_200,
           overAgeChildAge: null,
           reasons: ["price_mismatch"],
           submittedAt: "2026-12-31T15:00:00.000Z"
@@ -150,7 +155,7 @@ describe("Registrations that need review (integration)", () => {
     ]);
   });
 
-  it("returns a household whose payment is confirmed to paid", async () => {
+  it("makes a household whose payment is confirmed paid and active", async () => {
     const { id, paymentData } = await register(wrongTotal);
     await prisma.membership.update({
       where: { id },
@@ -158,7 +163,7 @@ describe("Registrations that need review (integration)", () => {
     });
 
     expect((await settle(id)).body.data.paymentStatus).toBe("paid");
-    expect(await readMembership(id)).toMatchObject({ paymentStatus: "paid", status: "INACTIVE" });
+    expect(await readMembership(id)).toMatchObject({ paymentStatus: "paid", status: "ACTIVE" });
   });
 
   it("asks for a review again when the family sends another change after it was settled", async () => {

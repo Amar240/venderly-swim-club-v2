@@ -52,6 +52,7 @@ model Club {
   settings           ClubSettings?
   settingsChanges    ClubSettingsChange[]
   integrations       ClubIntegration[]
+  membershipPayments MembershipPayment[]
 
   @@map("clubs")
 }
@@ -181,6 +182,7 @@ model Membership {
   persons                Person[]
   checkinEvents          CheckinEvent[]
   guestPassPurchases     GuestPassPurchase[]
+  payments               MembershipPayment[]
 
   @@unique([clubId, membershipCode])
   @@unique([clubId, externalMembershipId])
@@ -189,6 +191,33 @@ model Membership {
   @@index([clubId, status])
   @@index([clubId, submittedAt])
   @@map("memberships")
+}
+
+/// A payment that was checked with the provider. One payment can confirm one membership only.
+model MembershipPayment {
+  id                 String     @id @default(uuid())
+  clubId             String     @map("club_id")
+  membershipId       String     @map("membership_id")
+  /// "ghl" for now.
+  provider           String
+  transactionId      String     @map("transaction_id")
+  amountCents        Int        @map("amount_cents")
+  currency           String
+  refundedCents      Int        @default(0) @map("refunded_cents")
+  liveMode           Boolean    @map("live_mode")
+  paidAt             DateTime   @map("paid_at")
+  chargeId           String?    @map("charge_id")
+  submissionId       String?    @map("submission_id")
+  /// "auto", or "manual" when a person asked for it.
+  source             String
+  confirmedByStaffId String?    @map("confirmed_by_staff_id")
+  createdAt          DateTime   @default(now()) @map("created_at")
+  club               Club       @relation(fields: [clubId], references: [id], onDelete: Cascade)
+  membership         Membership @relation(fields: [membershipId], references: [id], onDelete: Cascade)
+
+  @@unique([clubId, provider, transactionId])
+  @@index([clubId, membershipId])
+  @@map("membership_payments")
 }
 
 model Person {

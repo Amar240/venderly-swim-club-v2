@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { z } from "zod";
+import { needsPaymentHelp, readPaymentState } from "../lib/paymentReview";
 import { prisma } from "../lib/prisma";
 import { getNewYorkTodayBounds } from "../lib/timezone";
 import { HttpError } from "../middleware/errorHandler";
@@ -139,6 +140,7 @@ membershipsRouter.get("/", async (req, res, next) => {
         status: true,
         source: true,
         paymentStatus: true,
+        paymentData: true,
         guestPassesTotal: true,
         guestPassesUsed: true,
         persons: {
@@ -178,6 +180,7 @@ membershipsRouter.get("/", async (req, res, next) => {
           status: membership.status,
           source: membership.source,
           paymentStatus: membership.paymentStatus,
+          needsPaymentHelp: needsPaymentHelp(readPaymentState(membership.paymentData)),
           guestPassesTotal: membership.guestPassesTotal,
           guestPassesUsed: membership.guestPassesUsed,
           familyCount: membership.persons.length,
@@ -319,6 +322,8 @@ membersRouter.get("/:id", async (req, res, next) => {
             status: true,
             source: true,
             paymentStatus: true,
+            paymentData: true,
+            payments: { orderBy: { createdAt: "desc" }, take: 1, select: { amountCents: true, paidAt: true } },
             startsAt: true,
             endsAt: true,
             addressStreet: true,
@@ -416,6 +421,8 @@ membersRouter.get("/:id", async (req, res, next) => {
           status: person.membership.status,
           source: person.membership.source,
           paymentStatus: person.membership.paymentStatus,
+          needsPaymentHelp: needsPaymentHelp(readPaymentState(person.membership.paymentData)),
+          confirmedPayment: person.membership.payments[0] ?? null,
           startsAt: person.membership.startsAt?.toISOString() ?? null,
           endsAt: person.membership.endsAt?.toISOString() ?? null,
           addressStreet: person.membership.addressStreet ?? "",

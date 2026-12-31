@@ -2,6 +2,8 @@ import type { Prisma } from "@prisma/client";
 
 export const GHL_PROVIDER = "ghl";
 
+export const ghlIntegrationKey = (clubId: string) => ({ clubId_provider: { clubId, provider: GHL_PROVIDER } });
+
 /** The only parts of a saved token that may leave the server. */
 export const ghlTokenSelect = {
   tokenLast4: true,

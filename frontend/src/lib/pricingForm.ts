@@ -21,6 +21,10 @@ export const formatDollars = (cents: number): string =>
     minimumFractionDigits: cents % 100 === 0 ? 0 : 2
   });
 
+/** Always with cents, "$902.00", for money that was really paid. */
+export const formatPaidDollars = (cents: number): string =>
+  (cents / 100).toLocaleString("en-US", { style: "currency", currency: "USD" });
+
 const parseWhole = (text: string): number | null => (/^\d+$/.test(text.trim()) ? Number(text) : null);
 
 const textField = (parse: (text: string) => number | null, min: number, max: number, message: string) =>

@@ -8,6 +8,7 @@ import { startAutoSignoutJob } from "./lib/autoSignout";
 import { startEmailDigestJob } from "./lib/emailDigest";
 import { startWebhookCleanupJob } from "./lib/webhookCleanup";
 import { startDemoCleanupJob } from "./lib/demoCleanup";
+import { startPaymentConfirmationJob } from "./lib/paymentConfirmationJob";
 import { bootstrapPlatformAdmin } from "./lib/platformBootstrap";
 import { logger } from "./lib/logger";
 import { warnIfIntegrationKeyIsNotUsable } from "./lib/secretBox";
@@ -20,6 +21,8 @@ app.listen(port, () => {
   logger.info("Swim club API listening", { port, appMode });
   warnIfIntegrationKeyIsNotUsable();
   void bootstrapPlatformAdmin(appMode);
+
+  if (appMode !== "demo") startPaymentConfirmationJob();
 
   if (appMode === "demo" || appMode === "pilot") {
     startDemoCleanupJob();

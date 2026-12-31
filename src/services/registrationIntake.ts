@@ -16,6 +16,7 @@ import { type MemberList, type MemberName, readMemberList } from "../lib/registr
 import { hashRegistration, readRegistration, type Registration } from "../lib/registrationPayload";
 import { getNewYorkDateTimeParts } from "../lib/timezone";
 import { REGISTRATION_ENDPOINT } from "../lib/webhookEventLog";
+import { confirmPaymentInBackground } from "./paymentConfirmation";
 
 type StoredRegistrationEvent = { id: string; clubId: string; receivedAt: Date; rawPayload: unknown };
 
@@ -134,14 +135,14 @@ const createHousehold = async (
   registration: Registration,
   settings: IntakeSettings | null,
   seasonYear: number
-): Promise<void> => {
+): Promise<string> => {
   const members = readMemberList(registration.membersText);
   const price = settings && priceMembership(settings, toHousehold(registration, members));
   const expectedCents = !price || "problem" in price ? null : price.totalCents;
   const type = settings && findMembershipType(settings.membershipTypes, registration.typeName);
   const reviewReasons = collectReviewReasons(registration, members, settings, expectedCents);
 
-  await prisma.$transaction(async (tx) => {
+  return prisma.$transaction(async (tx) => {
     const membership = await tx.membership.create({
       data: {
         clubId: event.clubId,
@@ -189,6 +190,7 @@ const createHousehold = async (
       membershipId: membership.id,
       reviewReasons: reviewReasons.join(",")
     });
+    return membership.id;
   });
 };
 
@@ -254,7 +256,9 @@ const runIntake = async (event: StoredRegistrationEvent): Promise<IntakeOutcome>
 
   if (await settleRepeatedRegistration(event, registration, seasonYear)) return PROCESSED;
   try {
-    await createHousehold(event, registration, settings, seasonYear);
+    const membershipId = await createHousehold(event, registration, settings, seasonYear);
+    // Not awaited, so GoHighLevel's webhook gets its answer at once.
+    void confirmPaymentInBackground(membershipId);
     return PROCESSED;
   } catch (error) {
     if (!isUniqueViolation(error)) throw error;

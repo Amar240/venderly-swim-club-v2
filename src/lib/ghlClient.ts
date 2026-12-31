@@ -108,6 +108,6 @@ export const createGhlClient = ({ token, fetch, wait = sleep }: GhlClientOptions
       check("/payments/transactions", { altId: locationId, altType: "location", limit: "1" }),
     checkFormSubmissions: (locationId) => check("/forms/submissions", { locationId, limit: "1" }),
     listTransactionsForContact: (locationId, contactId) =>
-      read("/payments/transactions", { altId: locationId, altType: "location", contactId, limit: "10" })
+      read("/payments/transactions", { altId: locationId, altType: "location", contactId, limit: "50" })
   };
 };

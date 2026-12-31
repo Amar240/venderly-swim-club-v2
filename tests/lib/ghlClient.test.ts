@@ -62,7 +62,7 @@ describe("GoHighLevel client", () => {
     await expect(client().listTransactionsForContact("loc-1", "contact123")).resolves.toEqual({ email: familyDetails });
 
     expect(fetchMock.mock.calls[0]?.[0]).toBe(
-      "https://services.leadconnectorhq.com/payments/transactions?altId=loc-1&altType=location&contactId=contact123&limit=10"
+      "https://services.leadconnectorhq.com/payments/transactions?altId=loc-1&altType=location&contactId=contact123&limit=50"
     );
   });
 

@@ -5,8 +5,8 @@ import { useSettleRegistration } from "../hooks/useRegistrationReview";
 import type { RegistrationToReview } from "../lib/api";
 import { describeSettleError } from "../lib/apiErrors";
 import { formatDay } from "../lib/formatDay";
-import { formatDollars } from "../lib/pricingForm";
-import { describePeople, describeReviewReason } from "../lib/registrationReview";
+import { formatDollars, formatPaidDollars } from "../lib/pricingForm";
+import { ASK_VENDERLY_ABOUT_PAYMENT, describePeople, describeReviewReason } from "../lib/registrationReview";
 import { LoadError } from "./LoadError";
 import { Alert, AlertDescription } from "./ui/alert";
 import { Button } from "./ui/button";
@@ -167,6 +167,9 @@ const ReviewRow = ({ registration, onOpenMember, onSettle }: ReviewRowProps) => 
             <li key={reason}>{describeReviewReason(reason, registration)}</li>
           ))}
         </ul>
+        {registration.needsPaymentHelp ? (
+          <p className="mt-1 text-support text-muted-foreground">{ASK_VENDERLY_ABOUT_PAYMENT}</p>
+        ) : null}
       </TableCell>
       <TableCell className="whitespace-nowrap text-muted-foreground">
         {submittedAt ? <time dateTime={submittedAt}>{formatDay(submittedAt)}</time> : "Not saved"}
@@ -193,11 +196,13 @@ interface SettleDialogProps {
 
 const SettleDialog = ({ registration, onClose, returnFocus }: SettleDialogProps) => {
   const [note, setNote] = useState("");
+  const [acceptPayment, setAcceptPayment] = useState(false);
   const [isNoteMissing, setIsNoteMissing] = useState(false);
   const noteRef = useRef<HTMLInputElement>(null);
   // A ref, because the dialog closes before it can render again as settled.
   const isSettled = useRef(false);
   const settle = useSettleRegistration();
+  const acceptableCents = registration.canAcceptPayment ? registration.paidCents : null;
 
   const handleSettle = () => {
     if (!note.trim()) {
@@ -206,11 +211,11 @@ const SettleDialog = ({ registration, onClose, returnFocus }: SettleDialogProps)
       return;
     }
     settle.mutate(
-      { membershipId: registration.membershipId, note: note.trim() },
+      { membershipId: registration.membershipId, note: note.trim(), acceptPayment },
       {
         onSuccess: () => {
           isSettled.current = true;
-          toast.success("Registration settled.");
+          toast.success(acceptPayment ? "Payment accepted. This household is now active." : "Registration settled.");
           onClose();
         }
       }
@@ -228,7 +233,7 @@ const SettleDialog = ({ registration, onClose, returnFocus }: SettleDialogProps)
         <DialogHeader className="pr-8 text-left">
           <DialogTitle>Settle the registration of {registration.payerName}</DialogTitle>
           <DialogDescription>
-            It leaves this list. The household, its people and the numbers from the form stay as they are.
+            It leaves this list. The household's people and the numbers from the form stay as they are.
           </DialogDescription>
         </DialogHeader>
         <form
@@ -254,6 +259,27 @@ const SettleDialog = ({ registration, onClose, returnFocus }: SettleDialogProps)
               setIsNoteMissing(false);
             }}
           />
+          {acceptableCents === null ? null : (
+            <div>
+              <label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  checked={acceptPayment}
+                  disabled={settle.isPending}
+                  aria-describedby="accept-payment-hint"
+                  onChange={(event) => {
+                    setAcceptPayment(event.target.checked);
+                    settle.reset();
+                  }}
+                  className="size-4 shrink-0 accent-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                />
+                Accept the {formatPaidDollars(acceptableCents)} payment and make this household active
+              </label>
+              <p id="accept-payment-hint" className="text-support text-muted-foreground">
+                If you settle without this, the household stays inactive and you cannot accept the payment here later.
+              </p>
+            </div>
+          )}
           {settle.isError ? (
             <Alert variant="destructive">
               <AlertDescription>{describeSettleError(settle.error)}</AlertDescription>
