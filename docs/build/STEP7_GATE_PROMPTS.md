@@ -135,3 +135,81 @@ out overnight, so a member who was not signed out cannot be checked in the next 
 Tests: started in pilot and full, not in demo; the off switch; a second run skips while the lock
 is held. Run lint, typecheck, unit and integration tests. Do not commit, push or deploy.
 ```
+
+## Guest passes: how they will work for Graylyn
+
+The PRD asks for guest passes at $5 for a child and $10 for an adult. The member site treats each
+guest pass as one item: child or adult, paid or not, used or not, with its own code. Wedgewood's
+older model is a counter on the membership. Graylyn gets single passes, and the counter is kept
+in step so the existing screens and reports still work.
+
+Two pieces. 7.2a needs nothing from GoHighLevel: the passes themselves, granting them by hand,
+and using them at the gate. 7.2b sells them: a guest-pass form in GoHighLevel, a workflow that
+tells our app, and the same payment confirmation that registration uses. 7.2b is written after
+one real test purchase has been captured, as registration was.
+
+## Prompt 7.2a — Guest passes as single passes, used at the gate (after 7.1b is committed)
+
+```
+Read CLAUDE.md, docs/design/DESIGN_SYSTEM.md and the top of docs/build/STEP7_GATE_PROMPTS.md
+first, then src/services/checkIn.ts, src/lib/guestPasses.ts, src/handlers/guestPassPurchase.ts
+and the guest pass parts of the member details screen.
+
+Step 7, piece 2a. A household holds guest passes, each one adult or child. An admin can grant
+them, and staff use them at the gate when a member brings guests. Selling them through
+GoHighLevel is piece 2b and is not part of this.
+
+Before writing code, tell me:
+1. Everything that reads or writes Membership.guestPassesTotal and guestPassesUsed, and what the
+   "+ Add Passes" button does today, including whether it records who added them.
+2. What GuestPassPurchase is used for today and by which routes.
+3. Which reports count guests, and from which fields.
+Wait for my reply before building.
+
+Database, one additive migration: model GuestPass, table guest_passes: id, clubId,
+membershipId, ticketType (text: "adult" or "child"), amountCents Int, status (text:
+"awaiting_payment", "available", "used" or "void"), source (text: "granted" or "purchase"),
+grantedByStaffId String?, note String?, usedAt DateTime?, usedCheckinEventId String?, createdAt,
+updatedAt. Index on (clubId, membershipId, status). onDelete Cascade from Club and Membership.
+No code or QR for a guest pass in this piece.
+
+Rules, in one service used by every route:
+- Only households with source "ghl_registration" use single passes. Every other household keeps
+  today's behaviour exactly; none of its routes or messages change.
+- For these households Membership.guestPassesTotal and guestPassesUsed are kept equal to the
+  number of passes that are available or used, and the number used, in the same database
+  transaction as every change, so existing screens and reports stay right.
+- Prices come from the club's Pricing settings (guestPassAdultCents, guestPassChildCents). When
+  a club has none, amountCents is 0 and granting still works.
+
+Granting, ADMIN only, club from the token, pilot and full modes:
+POST /api/v1/admin/memberships/:membershipId/guest-passes  { adults, children, note }
+1 to 20 passes in one call, a note of 1 to 300 characters saying why (a gift, paid in cash at
+the office). Creates them as "available" with source "granted" and the staff member's id, and
+writes a member edit log row. 404 for another club's household.
+POST /api/v1/admin/guest-passes/:id/void  { note }  for an available pass, with a log row.
+
+At the gate:
+- The pass look-up answer gains the household's available guest passes: { adults, children }.
+- The household check-in takes guests: { adults, children }, both 0 by default. Using guests
+  marks that many available passes of each kind as used, oldest first, with usedAt and the
+  check-in event, all inside the same transaction as the check-in. Not enough passes of a kind
+  refuses the whole check-in with a plain message that says how many are left. A household
+  that may not enter cannot bring guests.
+- Guests can also be let in when the members are already in the pool: the same call with no
+  people and at least one guest records one check-in event for the household with the guests.
+- Screen: the scan dialog shows "Guest passes: 2 adult, 1 child" and two steppers for how many
+  guests are coming in now, limited to what is available. With none available it says "No
+  guest passes. The office can add some."
+
+Office screen, member details of these households: the guest pass box lists available and used
+passes by kind, with the date used. "Add passes" opens a dialog for adults, children and the
+note. Each available pass can be voided with a note.
+
+Tests. Unit: choosing which passes to use (oldest first, by kind). Integration: grant, void and
+use; the counters match after each; not enough of one kind refuses everything and changes
+nothing; guests without people; two tablets using the last pass at once, only one succeeds; a
+Wedgewood-style household behaves exactly as before, with its existing tests unchanged; staff
+cannot grant; another club's household refused.
+Run lint, typecheck, unit and integration tests. Do not commit, push or deploy.
+```
