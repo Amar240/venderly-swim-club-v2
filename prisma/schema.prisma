@@ -53,6 +53,7 @@ model Club {
   settingsChanges    ClubSettingsChange[]
   integrations       ClubIntegration[]
   membershipPayments MembershipPayment[]
+  personPasses       PersonPass[]
 
   @@map("clubs")
 }
@@ -244,12 +245,33 @@ model Person {
   membership         Membership          @relation(fields: [membershipId], references: [id], onDelete: Cascade)
   checkinEvents      CheckinEvent[]
   guestPassPurchases GuestPassPurchase[]
+  pass               PersonPass?
 
   @@unique([clubId, ghlContactId])
   @@index([clubId, email])
   @@index([clubId, phone])
   @@index([clubId, membershipId])
   @@map("persons")
+}
+
+/// A person's QR pass for the gate. Replacing it writes a new code into the same row.
+model PersonPass {
+  id         String    @id @default(uuid())
+  clubId     String    @map("club_id")
+  personId   String    @unique @map("person_id")
+  /// SHA-256 of the code, for look-ups. The code itself is sealed by src/lib/secretBox.ts.
+  tokenHash  String    @unique @map("token_hash")
+  ciphertext String
+  iv         String
+  authTag    String    @map("auth_tag")
+  keyVersion Int       @map("key_version")
+  createdAt  DateTime  @default(now()) @map("created_at")
+  replacedAt DateTime? @map("replaced_at")
+  club       Club      @relation(fields: [clubId], references: [id], onDelete: Cascade)
+  person     Person    @relation(fields: [personId], references: [id], onDelete: Cascade)
+
+  @@index([clubId])
+  @@map("person_passes")
 }
 
 model CheckinEvent {

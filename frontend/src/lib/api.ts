@@ -602,6 +602,58 @@ export const postManualCheckin = async (personId: string, numGuests = 0): Promis
   return response.data;
 };
 
+/** One person's pass. The code is what the QR code holds. */
+export interface PersonPass {
+  id: string;
+  name: string;
+  kind: string;
+  code: string;
+}
+
+export interface ScannedPerson {
+  id: string;
+  firstName: string;
+  lastName: string;
+  kind: string;
+  isInPool: boolean;
+}
+
+export interface ScannedHousehold {
+  membershipId: string;
+  name: string;
+  canEnter: boolean;
+  /** Why the household may not enter. Null when it may. */
+  refusal: string | null;
+  /** The person whose pass was scanned. */
+  personId: string;
+  people: ScannedPerson[];
+}
+
+export interface HouseholdCheckin {
+  checkedIn: { personId: string; name: string }[];
+  checkedInAt: string;
+}
+
+export const fetchHouseholdPasses = async (membershipId: string): Promise<PersonPass[]> => {
+  const response = await api.get<{ data: PersonPass[] }>(`/admin/memberships/${membershipId}/passes`);
+  return response.data.data;
+};
+
+export const replacePass = async (personId: string): Promise<PersonPass> => {
+  const response = await api.post<{ data: PersonPass }>(`/admin/persons/${personId}/pass/replace`);
+  return response.data.data;
+};
+
+export const lookUpPass = async (code: string): Promise<ScannedHousehold> => {
+  const response = await api.post<{ data: ScannedHousehold }>("/dashboard/pass/lookup", { code });
+  return response.data.data;
+};
+
+export const checkInHousehold = async (membershipId: string, personIds: string[]): Promise<HouseholdCheckin> => {
+  const response = await api.post<{ data: HouseholdCheckin }>("/dashboard/checkin/household", { membershipId, personIds });
+  return response.data.data;
+};
+
 export const postUpdateCapacity = async (capacity: number): Promise<{ success: boolean; capacity: number }> => {
   const response = await api.post<{ success: boolean; capacity: number }>("/dashboard/capacity", { capacity });
   return response.data;

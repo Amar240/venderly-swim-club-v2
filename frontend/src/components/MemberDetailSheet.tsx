@@ -7,6 +7,7 @@ import {
   MapPin,
   Pencil,
   Phone,
+  QrCode as QrCodeIcon,
   Ticket,
   Trash2,
   UserPlus,
@@ -31,10 +32,12 @@ import { useMemberDetail } from "../hooks/useMembers";
 import { useMotion } from "../hooks/useMotion";
 import { useAuth } from "../hooks/useAuth";
 import type { GuestPassAdjustmentReason, MemberDetail, MemberDetailFamilyMember, MemberDetailResponse } from "../lib/api";
+import { describeMember, getEntryRefusal } from "../lib/household";
 import { slideInRight } from "../lib/motion";
 import { getRegistrationStatus } from "../lib/registrationReview";
 import { cn } from "../lib/utils";
 import { GuestPassBar } from "./GuestPassBar";
+import { HouseholdPasses } from "./HouseholdPasses";
 import { RegistrationPayment } from "./RegistrationPayment";
 import { StatusDot } from "./StatusDot";
 import { Badge } from "./ui/badge";
@@ -178,6 +181,8 @@ export const MemberDetailSheet = ({
 const HouseholdSheetBody = ({ member, clickedPersonId }: { member: MemberDetail; clickedPersonId: string | null }) => {
   const accountHolder = member.family.find((person) => person.isPrimary) ?? member;
   const registrationStatus = getRegistrationStatus(member.membership);
+  const entryRefusal = getEntryRefusal(member.membership);
+  const [passesOpen, setPassesOpen] = useState(false);
   const [localStatus, setLocalStatus] = useState<Record<string, boolean>>({});
   const [guestCount, setGuestCount] = useState(0);
   const [localActiveGuests, setLocalActiveGuests] = useState<Record<string, number>>({});
@@ -212,6 +217,7 @@ const HouseholdSheetBody = ({ member, clickedPersonId }: { member: MemberDetail;
     setConfirmDelete(null);
     setDeleteConfirmText("");
     setAdjustPassesOpen(false);
+    setPassesOpen(false);
     setPassAdjustmentInput("");
     setPassAdjustmentReason("purchase");
     setPassAdjustmentNotes("");
@@ -399,6 +405,21 @@ const HouseholdSheetBody = ({ member, clickedPersonId }: { member: MemberDetail;
         </Badge>
       </div>
 
+      {isAdmin ? (
+        <>
+          <Button type="button" variant="outline" onClick={() => setPassesOpen(true)}>
+            <QrCodeIcon />
+            Passes
+          </Button>
+          <HouseholdPasses
+            membershipId={member.membership.membershipId}
+            householdName={`${accountHolder.lastName} Family`}
+            open={passesOpen}
+            onOpenChange={setPassesOpen}
+          />
+        </>
+      ) : null}
+
       {member.membership.source === "ghl_registration" ? (
         <RegistrationPayment
           key={member.membership.membershipId}
@@ -522,8 +543,10 @@ const HouseholdSheetBody = ({ member, clickedPersonId }: { member: MemberDetail;
                 <StatusDot active={person.isCurrentlyIn} pulseOnce={person.isCurrentlyIn} />
                 <div className="min-w-0 flex-1">
                   <p className="truncate font-semibold text-brand-navy">
-                    {person.name} <span className="font-normal text-slate-500">· {person.relationship}</span>
-                    {person.age !== null ? <span className="font-normal text-slate-500"> · {person.age}</span> : null}
+                    {person.name}{" "}
+                    <span className="font-normal text-slate-500">
+                      · {describeMember({ ...person, source: member.membership.source })}
+                    </span>
                   </p>
                   <p className="text-sm text-slate-500">
                     {person.isCurrentlyIn && person.checkedInAt ? `since ${format(new Date(person.checkedInAt), "h:mm a")}` : person.phone || person.email}
@@ -552,6 +575,8 @@ const HouseholdSheetBody = ({ member, clickedPersonId }: { member: MemberDetail;
                     <Button type="button" variant="outline" disabled={isBusy} onClick={() => signOut(person)} className="shrink-0">
                       Sign Out
                     </Button>
+                  ) : entryRefusal ? (
+                    <span className="max-w-28 text-right text-sm font-medium text-danger-fg">{entryRefusal}</span>
                   ) : (
                     <Button
                       type="button"

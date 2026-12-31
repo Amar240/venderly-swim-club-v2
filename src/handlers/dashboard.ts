@@ -1,10 +1,10 @@
 import type { RequestHandler } from "express";
-import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "../lib/prisma";
 import { getNewYorkTodayBounds } from "../lib/timezone";
 import { HttpError } from "../middleware/errorHandler";
 import type { StaffResponse } from "../middleware/jwtAuth";
+import { checkInPeople, memberNotFound } from "../services/checkIn";
 
 const recentQuerySchema = z.object({
   limit: z
@@ -33,6 +33,11 @@ const manualSignoutSchema = z
 const manualCheckinSchema = z.object({
   personId: z.string().min(1),
   numGuests: z.number().int().min(0).max(10).optional().default(0)
+});
+
+const householdCheckinSchema = z.object({
+  membershipId: z.string().min(1),
+  personIds: z.array(z.string().min(1)).min(1, "Choose at least one person").max(50, "Choose at most 50 people")
 });
 
 const updateCapacitySchema = z.object({
@@ -429,115 +434,59 @@ export const manualCheckin: RequestHandler = async (req, res, next) => {
 
     const person = await prisma.person.findFirst({
       where: { id: personId, clubId, status: "ACTIVE" },
-      select: {
-        id: true,
-        firstName: true,
-        lastName: true,
-        membershipId: true,
-        membership: {
-          select: {
-            id: true,
-            status: true,
-            tier: true,
-            maxMembers: true,
-            guestPassesTotal: true,
-            guestPassesUsed: true
-          }
-        }
-      }
+      select: { membershipId: true }
     });
+    if (!person) throw memberNotFound();
 
-    if (!person) {
-      throw new HttpError(404, "PERSON_NOT_FOUND", "Member was not found");
-    }
-
-    if (person.membership.status !== "ACTIVE") {
-      throw new HttpError(
-        422,
-        "MEMBERSHIP_NOT_ACTIVE",
-        `Membership is ${person.membership.status.toLowerCase()}`
-      );
-    }
-
-    const existingActive = await prisma.checkinEvent.findFirst({
-      where: { clubId, personId: person.id, isActive: true },
-      select: { id: true }
+    const { membership, checkedIn, checkedInAt, currentlyCheckedIn } = await checkInPeople({
+      clubId,
+      staffId,
+      membershipId: person.membershipId,
+      personIds: [personId],
+      numGuests,
+      source: "staff_manual"
     });
-
-    if (existingActive) {
-      throw new HttpError(409, "ALREADY_CHECKED_IN", "Member is already checked in");
-    }
-
-    const guestPassesRemaining = person.membership.guestPassesTotal - person.membership.guestPassesUsed;
-
-    if (numGuests > 0 && numGuests > guestPassesRemaining) {
-      throw new HttpError(403, "INSUFFICIENT_GUEST_PASSES", "Not enough guest passes available");
-    }
-
-    const activeMembershipCheckins = await prisma.checkinEvent.count({
-      where: { clubId, membershipId: person.membershipId, isActive: true }
-    });
-    const totalActivePersons = await prisma.person.count({
-      where: {
-        clubId,
-        membershipId: person.membershipId,
-        status: "ACTIVE"
-      }
-    });
-    const effectiveCapacity = Math.max(person.membership.maxMembers, totalActivePersons);
-
-    if (activeMembershipCheckins >= effectiveCapacity) {
-      throw new HttpError(403, "MEMBERSHIP_AT_CAPACITY", "Membership is at capacity");
-    }
-
-    const checkinEvent = await prisma.$transaction(async (transaction) => {
-      const event = await transaction.checkinEvent.create({
-        data: {
-          clubId,
-          personId: person.id,
-          membershipId: person.membershipId,
-          staffId,
-          eventType: "check_in",
-          isActive: true,
-          checkedInAt: new Date(),
-          numGuests,
-          source: "staff_manual"
-        },
-        select: { id: true, checkedInAt: true }
-      });
-
-      if (numGuests > 0) {
-        await transaction.membership.update({
-          where: { id: person.membership.id },
-          data: {
-            guestPassesUsed: {
-              increment: numGuests
-            }
-          }
-        });
-      }
-
-      return event;
-    });
+    const [member] = checkedIn;
 
     res.json({
       success: true,
-      message: `Welcome ${person.firstName}!`,
-      personName: fullName(person),
-      checkinEventId: checkinEvent.id,
-      checkedInAt: checkinEvent.checkedInAt.toISOString(),
-      membershipTier: person.membership.tier,
-      maxMembers: person.membership.maxMembers,
-      currentlyCheckedIn: activeMembershipCheckins + 1,
+      message: `Welcome ${member.firstName}!`,
+      personName: member.name,
+      checkinEventId: member.eventId,
+      checkedInAt: checkedInAt.toISOString(),
+      membershipTier: membership.tier,
+      maxMembers: membership.maxMembers,
+      currentlyCheckedIn,
       guestsCheckedIn: numGuests,
-      guestPassesRemaining: person.membership.guestPassesTotal - (person.membership.guestPassesUsed + numGuests)
+      guestPassesRemaining: membership.guestPassesTotal - (membership.guestPassesUsed + numGuests)
     });
   } catch (error) {
-    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
-      next(new HttpError(409, "ALREADY_CHECKED_IN", "Member is already checked in"));
-      return;
-    }
+    next(error);
+  }
+};
 
+/** Checks in the people ticked after a pass was scanned. */
+export const householdCheckin: RequestHandler = async (req, res, next) => {
+  try {
+    const { clubId, id: staffId } = (res as StaffResponse).locals.staff;
+    const { membershipId, personIds } = householdCheckinSchema.parse(req.body);
+    const { checkedIn, checkedInAt } = await checkInPeople({
+      clubId,
+      staffId,
+      membershipId,
+      personIds,
+      numGuests: 0,
+      source: "gate_scan"
+    });
+
+    res.json({
+      status: "ok",
+      data: {
+        checkedIn: checkedIn.map(({ personId, name }) => ({ personId, name })),
+        checkedInAt: checkedInAt.toISOString()
+      }
+    });
+  } catch (error) {
     next(error);
   }
 };

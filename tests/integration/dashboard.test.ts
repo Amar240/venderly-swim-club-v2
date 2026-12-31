@@ -129,4 +129,53 @@ describe("POST /api/v1/dashboard/checkin/manual (integration)", () => {
       currentlyCheckedIn: 2
     });
   });
+
+  const checkIn = async (personId: string, numGuests?: number) =>
+    request(await getTestApp())
+      .post("/api/v1/dashboard/checkin/manual")
+      .set("Authorization", `Bearer ${staffToken}`)
+      .send({ personId, numGuests });
+
+  it("counts guests on the check-in and takes them from the household's passes", async () => {
+    const { membership, persons } = await seedMembership({
+      clubId,
+      guestPassesTotal: 5,
+      guestPassesUsed: 1,
+      persons: [{ firstName: "Kelly", lastName: "Oldis" }]
+    });
+
+    const tooMany = await checkIn(persons[0]!.id, 5);
+    expect(tooMany.status).toBe(403);
+    expect(tooMany.body.error).toEqual({ code: "INSUFFICIENT_GUEST_PASSES", message: "Not enough guest passes available" });
+
+    const response = await checkIn(persons[0]!.id, 3);
+    const event = await prisma.checkinEvent.findFirstOrThrow({ where: { personId: persons[0]!.id } });
+    expect(event).toMatchObject({ numGuests: 3, source: "staff_manual", isActive: true });
+    expect(response.body).toEqual({
+      success: true,
+      message: "Welcome Kelly!",
+      personName: "Kelly Oldis",
+      checkinEventId: event.id,
+      checkedInAt: event.checkedInAt.toISOString(),
+      membershipTier: "Family4",
+      maxMembers: 4,
+      currentlyCheckedIn: 1,
+      guestsCheckedIn: 3,
+      guestPassesRemaining: 1
+    });
+    expect((await prisma.membership.findUniqueOrThrow({ where: { id: membership.id } })).guestPassesUsed).toBe(4);
+  });
+
+  it("refuses a second check-in, an inactive membership and an unknown person with the same words as before", async () => {
+    const active = await seedMembership({ clubId, persons: [{ firstName: "Kelly", lastName: "Oldis" }] });
+    const expired = await seedMembership({ clubId, status: "EXPIRED", persons: [{ firstName: "Pat", lastName: "Lee" }] });
+    await checkIn(active.persons[0]!.id);
+
+    const answers = [await checkIn(active.persons[0]!.id), await checkIn(expired.persons[0]!.id), await checkIn("nobody")];
+    expect(answers.map(({ status, body }) => [status, body.error.code, body.error.message])).toEqual([
+      [409, "ALREADY_CHECKED_IN", "Member is already checked in"],
+      [422, "MEMBERSHIP_NOT_ACTIVE", "Membership is expired"],
+      [404, "PERSON_NOT_FOUND", "Member was not found"]
+    ]);
+  });
 });

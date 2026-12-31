@@ -21,7 +21,9 @@ const MAX_ATTEMPTS = {
   "password_verify.ip": 20,
   "password_verify.account": 10,
   // GoHighLevel sends every club's webhooks from the same addresses, so this counts address and location together.
-  "webhook.ip_location": 30
+  "webhook.ip_location": 30,
+  // Per staff member, because every tablet at a club shares one address.
+  "pass_lookup.staff": 60
 } as const;
 
 type LimitScope = keyof typeof MAX_ATTEMPTS;

@@ -120,6 +120,16 @@
   }
 }
 
+/* While a household's passes are open, print only their cards. See HouseholdPasses.tsx. */
+@media print {
+  body:has(> .pass-print) {
+    overflow: visible !important;
+  }
+  body:has(> .pass-print) > :not(.pass-print) {
+    display: none !important;
+  }
+}
+
 @keyframes pin-shake {
   10%,
   90% {

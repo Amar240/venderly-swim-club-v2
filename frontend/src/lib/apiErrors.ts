@@ -105,3 +105,42 @@ export const describePricingError = (error: unknown): string => {
   if (status === 403) return "Only a club admin can see or change pricing. Ask a club admin to do this.";
   return describeAdminError(error);
 };
+
+/** Says why a pass could not be shown, replaced or used at the gate, and what to do next. */
+export const describePassError = (error: unknown): string => {
+  if (getStatus(error) === undefined) return UNREACHABLE;
+  switch (getErrorCode(error)) {
+    case "PASS_NOT_FOUND":
+      return "We don't recognize this pass. It may have been replaced. Search for the member by name instead.";
+    case "TOO_MANY_ATTEMPTS":
+      return "Too many passes were not recognized. Search for the member by name, or wait 15 minutes and try again.";
+    case "INTEGRATIONS_NOT_CONFIGURED":
+      return "Passes are not set up on this server yet. Ask Venderly to turn them on.";
+    case "PASS_UNREADABLE":
+      return "The saved passes can no longer be read. Ask Venderly to help.";
+    case "PERSON_NOT_FOUND":
+    case "MEMBERSHIP_NOT_FOUND":
+      return "This person or household is no longer here. Close this and search for them by name.";
+    case "ADMIN_REQUIRED":
+      return "Only a club admin can see passes. Ask a club admin to do this.";
+    default:
+      return SERVER_PROBLEM;
+  }
+};
+
+/** Says why the people ticked at the gate were not checked in. Nobody is checked in when one of them cannot be. */
+export const describeCheckinError = (error: unknown): string => {
+  const message = axios.isAxiosError<{ error?: { message?: string } }>(error)
+    ? error.response?.data?.error?.message
+    : undefined;
+  switch (getErrorCode(error)) {
+    case "ALREADY_CHECKED_IN":
+      return `${message}. Nobody was checked in. Check who is ticked, then try again.`;
+    case "MEMBERSHIP_NOT_ACTIVE":
+      return "This membership is no longer active, so nobody was checked in. Send them to the office.";
+    case "MEMBERSHIP_AT_CAPACITY":
+      return "This household already has as many people in the pool as it may, so nobody was checked in.";
+    default:
+      return describePassError(error);
+  }
+};

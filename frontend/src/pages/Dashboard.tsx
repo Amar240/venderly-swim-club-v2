@@ -1,4 +1,4 @@
-import { Users, UserPlus, Ticket, Search } from "lucide-react";
+import { ScanLine, Users, UserPlus, Ticket, Search } from "lucide-react";
 import { motion } from "framer-motion";
 import type { ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
@@ -8,6 +8,7 @@ import { ActivityFeedItem } from "../components/ActivityFeedItem";
 import { CapacityBar } from "../components/CapacityBar";
 import { CapacityBanner } from "../components/CapacityBanner";
 import { MemberDetailSheet } from "../components/MemberDetailSheet";
+import { ScanPassDialog } from "../components/ScanPassDialog";
 import { StatCard } from "../components/StatCard";
 import { Badge } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
@@ -38,6 +39,7 @@ export const Dashboard = () => {
   const [search, setSearch] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [selectedPersonId, setSelectedPersonId] = useState<string | null>(null);
+  const [isScanning, setIsScanning] = useState(false);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const summaryQuery = useDashboardSummary();
   const activeQuery = useActiveCheckins();
@@ -126,45 +128,51 @@ export const Dashboard = () => {
           </CardContent>
         </Card>
 
-        <div className="relative" data-tour="admin-member-search">
-          <Search className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-slate-400" />
-          <Input
-            ref={searchInputRef}
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-            placeholder="Search members by name or email"
-            className="h-14 border-brand-border bg-white pl-12 text-base shadow-sm"
-          />
-          {debouncedSearch.trim().length >= 2 && searchMatches.length > 0 ? (
-            <div className="absolute z-30 mt-2 w-full overflow-hidden rounded-xl border border-brand-border bg-brand-surface shadow-xl">
-              {searchMatches.map((match) => (
-                <button
-                  type="button"
-                  key={match.personId}
-                  className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left hover:bg-brand-background disabled:cursor-not-allowed disabled:opacity-60"
-                  onClick={() => {
-                    setSelectedPersonId(match.personId);
-                    setSearch("");
-                    setDebouncedSearch("");
-                  }}
-                >
-                  <span className="min-w-0">
-                    <span className="block truncate font-semibold text-brand-navy">
-                      {[match.firstName, match.lastName].filter(Boolean).join(" ")}
+        <div className="flex flex-col gap-3 sm:flex-row">
+          <Button className="h-14 px-6 text-base sm:order-last" onClick={() => setIsScanning(true)}>
+            <ScanLine />
+            Scan pass
+          </Button>
+          <div className="relative flex-1" data-tour="admin-member-search">
+            <Search className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-slate-400" />
+            <Input
+              ref={searchInputRef}
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              placeholder="Search members by name or email"
+              className="h-14 border-brand-border bg-white pl-12 text-base shadow-sm"
+            />
+            {debouncedSearch.trim().length >= 2 && searchMatches.length > 0 ? (
+              <div className="absolute z-30 mt-2 w-full overflow-hidden rounded-xl border border-brand-border bg-brand-surface shadow-xl">
+                {searchMatches.map((match) => (
+                  <button
+                    type="button"
+                    key={match.personId}
+                    className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left hover:bg-brand-background disabled:cursor-not-allowed disabled:opacity-60"
+                    onClick={() => {
+                      setSelectedPersonId(match.personId);
+                      setSearch("");
+                      setDebouncedSearch("");
+                    }}
+                  >
+                    <span className="min-w-0">
+                      <span className="block truncate font-semibold text-brand-navy">
+                        {[match.firstName, match.lastName].filter(Boolean).join(" ")}
+                      </span>
+                      <span className="text-sm text-slate-500">
+                        {match.membershipTier} · {match.familyMembers.length + 1} family members
+                      </span>
                     </span>
-                    <span className="text-sm text-slate-500">
-                      {match.membershipTier} · {match.familyMembers.length + 1} family members
+                    <span className="flex shrink-0 items-center gap-2">
+                      {match.isCurrentlyIn ? (
+                        <Badge className="bg-brand-success text-white">In pool</Badge>
+                      ) : null}
                     </span>
-                  </span>
-                  <span className="flex shrink-0 items-center gap-2">
-                    {match.isCurrentlyIn ? (
-                      <Badge className="bg-brand-success text-white">In pool</Badge>
-                    ) : null}
-                  </span>
-                </button>
-              ))}
-            </div>
-          ) : null}
+                  </button>
+                ))}
+              </div>
+            ) : null}
+          </div>
         </div>
 
         <section className={cn("grid gap-6 lg:grid-cols-3 lg:items-start", panelClass)}>
@@ -226,6 +234,7 @@ export const Dashboard = () => {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      <ScanPassDialog open={isScanning} onOpenChange={setIsScanning} />
       <MemberDetailSheet personId={selectedPersonId} open={Boolean(selectedPersonId)} onOpenChange={(open) => !open && setSelectedPersonId(null)} />
     </>
   );
