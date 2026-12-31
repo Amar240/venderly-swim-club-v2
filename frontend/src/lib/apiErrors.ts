@@ -138,9 +138,29 @@ export const describeCheckinError = (error: unknown): string => {
       return `${message}. Nobody was checked in. Check who is ticked, then try again.`;
     case "MEMBERSHIP_NOT_ACTIVE":
       return "This membership is no longer active, so nobody was checked in. Send them to the office.";
+    case "GUESTS_NEED_MEMBER":
+      return "Guests come in with a member. Check a family member in first.";
+    case "INSUFFICIENT_GUEST_PASSES":
+      return `${message} Nobody was checked in. Change the number of guests, then try again.`;
     case "MEMBERSHIP_AT_CAPACITY":
       return "This household already has as many people in the pool as it may, so nobody was checked in.";
     default:
       return describePassError(error);
+  }
+};
+
+/** Says why guest passes could not be added or voided, and what to do next. */
+export const describeGuestPassError = (error: unknown): string => {
+  if (getStatus(error) === undefined) return UNREACHABLE;
+  switch (getErrorCode(error)) {
+    case "GUEST_PASS_NOT_AVAILABLE":
+      return "This pass was already used or voided. Close this to see the latest passes.";
+    case "GUEST_PASS_NOT_FOUND":
+    case "MEMBERSHIP_NOT_FOUND":
+      return "This pass or household is no longer here. Close this and search for the household again.";
+    case "ADMIN_REQUIRED":
+      return "Only a club admin can add or void guest passes. Ask a club admin to do this.";
+    default:
+      return SERVER_PROBLEM;
   }
 };

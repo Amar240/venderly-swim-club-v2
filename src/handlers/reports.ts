@@ -1,5 +1,6 @@
 import type { RequestHandler } from "express";
 import { z } from "zod";
+import { isGuestGroup } from "../lib/guestGroups";
 import { CENTS_PER_PASS, PASSES_PER_PACK } from "../lib/guestPasses";
 import { prisma } from "../lib/prisma";
 import {
@@ -251,7 +252,7 @@ export const zeroFillDailyVisits = (dayKeys: string[], checkins: CheckinRow[]): 
       continue;
     }
 
-    bucket.members += 1;
+    bucket.members += countMembers(checkin);
     bucket.guests += checkin.numGuests;
   }
 
@@ -261,19 +262,22 @@ export const zeroFillDailyVisits = (dayKeys: string[], checkins: CheckinRow[]): 
 export const countOpenDays = (dailyVisits: DailyVisit[]): number =>
   dailyVisits.filter((day) => day.members + day.guests > 0).length;
 
+/** A check-in is one member, unless it holds only guests. */
+const countMembers = (checkin: Pick<CheckinRow, "source">): number => (isGuestGroup(checkin) ? 0 : 1);
+
 const countOpenDaysFromCheckins = (checkins: CheckinRow[]): number => {
   const visitsByDay = new Map<string, number>();
 
   for (const checkin of checkins) {
     const dateKey = getNewYorkDateTimeParts(checkin.checkedInAt).dateKey;
-    visitsByDay.set(dateKey, (visitsByDay.get(dateKey) ?? 0) + 1 + checkin.numGuests);
+    visitsByDay.set(dateKey, (visitsByDay.get(dateKey) ?? 0) + countMembers(checkin) + checkin.numGuests);
   }
 
   return Array.from(visitsByDay.values()).filter((visits) => visits > 0).length;
 };
 
 export const calculateKpiStats = (checkins: CheckinRow[], openDays: number) => {
-  const totalVisits = checkins.reduce((total, checkin) => total + 1 + checkin.numGuests, 0);
+  const totalVisits = checkins.reduce((total, checkin) => total + countMembers(checkin) + checkin.numGuests, 0);
   const uniqueMembers = new Set(checkins.map((checkin) => checkin.personId).filter((personId) => personId !== null))
     .size;
 
@@ -318,7 +322,7 @@ export const buildPeakHeatmap = (checkins: CheckinRow[]): Array<{ weekday: numbe
     }
 
     const key = `${parts.weekday}:${parts.hour}`;
-    buckets.set(key, (buckets.get(key) ?? 0) + 1);
+    buckets.set(key, (buckets.get(key) ?? 0) + countMembers(checkin));
   }
 
   return Array.from(buckets.entries()).map(([key, count]) => {
@@ -340,7 +344,7 @@ export const buildEngagement = (memberships: MembershipRow[], seasonCheckins: Ch
       continue;
     }
 
-    visitsByMembership.set(checkin.membershipId, (visitsByMembership.get(checkin.membershipId) ?? 0) + 1);
+    visitsByMembership.set(checkin.membershipId, (visitsByMembership.get(checkin.membershipId) ?? 0) + countMembers(checkin));
   }
 
   const neverVisited: ReportsSummary["engagement"]["neverVisited"] = [];
@@ -430,6 +434,8 @@ export const buildGuestPasses = (
   const sortedBuyers = Array.from(buyers.values()).sort((first, second) => second.packs - first.packs);
 
   return {
+    // Packs sold through GoHighLevel only. Passes an admin granted are not in it, because no money
+    // for them went through GoHighLevel, not even when the family paid in cash at the office.
     revenueCents: packsSold * PASSES_PER_PACK * CENTS_PER_PASS,
     packsSold,
     passesSold,
@@ -440,7 +446,7 @@ export const buildGuestPasses = (
 };
 
 export const buildCapacity = (
-  checkins: Array<Pick<CheckinRow, "checkedInAt" | "signedOutAt">>,
+  checkins: Array<Pick<CheckinRow, "checkedInAt" | "signedOutAt" | "source">>,
   dayKeys: string[],
   maxCapacity: number
 ): { summary: ReportsSummary["capacity"]; dailyPeaks: Map<string, number> } => {
@@ -456,7 +462,8 @@ export const buildCapacity = (
     for (const checkin of checkins) {
       const signout = checkin.signedOutAt ?? dayEnd;
 
-      if (checkin.checkedInAt >= dayEnd || signout <= dayStart) {
+      // The peak is of members. Guests are not in it, whoever they came with.
+      if (isGuestGroup(checkin) || checkin.checkedInAt >= dayEnd || signout <= dayStart) {
         continue;
       }
 
@@ -758,7 +765,8 @@ export const getReportsSummary: RequestHandler = async (req, res, next) => {
               signedOutAt: true,
               personId: true,
               membershipId: true,
-              numGuests: true
+              numGuests: true,
+              source: true
             }
           })
         : Promise.resolve([]),
@@ -775,7 +783,8 @@ export const getReportsSummary: RequestHandler = async (req, res, next) => {
           signedOutAt: true,
           personId: true,
           membershipId: true,
-          numGuests: true
+          numGuests: true,
+          source: true
         }
       }),
       prisma.checkinEvent.findMany({
@@ -789,7 +798,8 @@ export const getReportsSummary: RequestHandler = async (req, res, next) => {
           signedOutAt: true,
           personId: true,
           membershipId: true,
-          numGuests: true
+          numGuests: true,
+          source: true
         }
       }),
       prisma.checkinEvent.findMany({

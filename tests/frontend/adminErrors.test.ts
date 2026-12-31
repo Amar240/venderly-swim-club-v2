@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   canRetryAdminError,
   describeAdminError,
+  describeCheckinError,
   describePricingError,
   describeStaffError
 } from "../../frontend/src/lib/apiErrors";
@@ -48,5 +49,13 @@ describe("a staff change that was refused", () => {
     [failure(403, "ADMIN_REQUIRED"), /Only a club admin/]
   ])("explains %o", (error, sentence) => {
     expect(describeStaffError(error)).toMatch(sentence);
+  });
+});
+
+describe("a check-in that was refused", () => {
+  it("says guests need a member with them", () => {
+    expect(describeCheckinError(failure(422, "GUESTS_NEED_MEMBER"))).toBe(
+      "Guests come in with a member. Check a family member in first."
+    );
   });
 });

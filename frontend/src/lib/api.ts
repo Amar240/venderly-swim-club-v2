@@ -93,14 +93,38 @@ export interface ActiveCheckinPerson {
   checkinEventId: string;
 }
 
+export interface ActiveGuestGroup {
+  checkinEventId: string;
+  name: string;
+  numGuests: number;
+  checkedInAt: string;
+}
+
+export interface GuestCounts {
+  adults: number;
+  children: number;
+}
+
+/** A guest pass that can be used or was used. */
+export interface GuestPass {
+  id: string;
+  ticketType: "adult" | "child";
+  status: "available" | "used";
+  /** Also null for a pass that was used before single passes existed. */
+  usedAt: string | null;
+}
+
 export interface ActiveCheckinsResponse {
   count: number;
   persons: ActiveCheckinPerson[];
+  /** Guests who came in on their own. */
+  guestGroups: ActiveGuestGroup[];
 }
 
 export interface RecentActivityEvent {
   eventId: string;
-  personId: string;
+  /** Null for guests who came in on their own. */
+  personId: string | null;
   eventType: "check_in" | "sign_out" | string;
   personName: string;
   membershipTier: string;
@@ -247,6 +271,8 @@ export interface MemberDetail {
     guestPassesUsed: number;
     currentGuestsInPool: number;
     guestPassesUsedToday: number;
+    /** Null for a household whose passes are not adult or child passes. */
+    guestPasses: GuestPass[] | null;
   };
   family: MemberDetailFamilyMember[];
   history: MemberHistoryEvent[];
@@ -626,11 +652,14 @@ export interface ScannedHousehold {
   refusal: string | null;
   /** The person whose pass was scanned. */
   personId: string;
+  /** Null for a household whose passes are not adult or child passes. */
+  guestPasses: GuestCounts | null;
   people: ScannedPerson[];
 }
 
 export interface HouseholdCheckin {
   checkedIn: { personId: string; name: string }[];
+  guests: GuestCounts;
   checkedInAt: string;
 }
 
@@ -649,8 +678,19 @@ export const lookUpPass = async (code: string): Promise<ScannedHousehold> => {
   return response.data.data;
 };
 
-export const checkInHousehold = async (membershipId: string, personIds: string[]): Promise<HouseholdCheckin> => {
-  const response = await api.post<{ data: HouseholdCheckin }>("/dashboard/checkin/household", { membershipId, personIds });
+export interface HouseholdCheckinRequest {
+  membershipId: string;
+  personIds: string[];
+  guests: GuestCounts;
+}
+
+export const postGuestPasses = (membershipId: string, body: GuestCounts & { note: string }) =>
+  api.post(`/admin/memberships/${membershipId}/guest-passes`, body);
+
+export const postVoidGuestPass = (id: string, note: string) => api.post(`/admin/guest-passes/${id}/void`, { note });
+
+export const checkInHousehold = async (request: HouseholdCheckinRequest): Promise<HouseholdCheckin> => {
+  const response = await api.post<{ data: HouseholdCheckin }>("/dashboard/checkin/household", request);
   return response.data.data;
 };
 

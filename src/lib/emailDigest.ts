@@ -59,7 +59,8 @@ export const buildDigestData = async (): Promise<DigestData> => {
         signedOutAt: true,
         personId: true,
         membershipId: true,
-        numGuests: true
+        numGuests: true,
+        source: true
       }
     }),
     prisma.guestPassPurchase.findMany({

@@ -54,6 +54,7 @@ model Club {
   integrations       ClubIntegration[]
   membershipPayments MembershipPayment[]
   personPasses       PersonPass[]
+  guestPasses        GuestPass[]
 
   @@map("clubs")
 }
@@ -183,6 +184,7 @@ model Membership {
   persons                Person[]
   checkinEvents          CheckinEvent[]
   guestPassPurchases     GuestPassPurchase[]
+  guestPasses            GuestPass[]
   payments               MembershipPayment[]
 
   @@unique([clubId, membershipCode])
@@ -323,6 +325,31 @@ model GuestPassPurchase {
   @@index([clubId, membershipId])
   @@index([clubId, personId])
   @@map("guest_pass_purchases")
+}
+
+/// One guest, once. Only households from the registration form have these. Others use the two counters on Membership.
+model GuestPass {
+  id                 String     @id @default(uuid())
+  clubId             String     @map("club_id")
+  membershipId       String     @map("membership_id")
+  /// "adult" or "child"
+  ticketType         String     @map("ticket_type")
+  amountCents        Int        @map("amount_cents")
+  /// "awaiting_payment", "available", "used" or "void"
+  status             String
+  /// "granted" or "purchase"
+  source             String
+  grantedByStaffId   String?    @map("granted_by_staff_id")
+  note               String?
+  usedAt             DateTime?  @map("used_at")
+  usedCheckinEventId String?    @map("used_checkin_event_id")
+  createdAt          DateTime   @default(now()) @map("created_at")
+  updatedAt          DateTime   @updatedAt @map("updated_at")
+  club               Club       @relation(fields: [clubId], references: [id], onDelete: Cascade)
+  membership         Membership @relation(fields: [membershipId], references: [id], onDelete: Cascade)
+
+  @@index([clubId, membershipId, status])
+  @@map("guest_passes")
 }
 
 model WebhookEvent {

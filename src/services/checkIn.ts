@@ -1,6 +1,10 @@
 import { Prisma } from "@prisma/client";
+import { countGuests, NO_GUESTS, type GuestCounts } from "../lib/guestPassChoice";
+import { GUESTS_ONLY_SOURCE } from "../lib/guestGroups";
+import { usesSinglePasses } from "../lib/household";
 import { prisma } from "../lib/prisma";
 import { HttpError } from "../middleware/errorHandler";
+import { markGuestPassesUsed, reserveGuestPasses } from "./guestPasses";
 import { lockMembership } from "./paymentConfirmation";
 
 type CheckInRequest = {
@@ -8,8 +12,10 @@ type CheckInRequest = {
   staffId: string;
   membershipId: string;
   personIds: string[];
-  /** Counted on the first person. */
-  numGuests: number;
+  /** Guests of a household without single passes. Counted on the first person. */
+  numGuests?: number;
+  /** Guests of a household with single passes. Counted on the first person, or alone when a member is already in the pool. */
+  guests?: GuestCounts;
   source: "staff_manual" | "gate_scan";
 };
 
@@ -21,9 +27,28 @@ const alreadyCheckedIn = (who = "Member"): HttpError =>
 
 export const memberNotFound = (): HttpError => new HttpError(404, "PERSON_NOT_FOUND", "Member was not found");
 
-/** Checks in people of one household, all or none. Every check-in that staff make goes through here. */
+const refuseWrongGuests = (source: string, numGuests: number, guests: GuestCounts): void => {
+  if (usesSinglePasses(source) && numGuests > 0) {
+    throw new HttpError(
+      422,
+      "GUEST_KIND_REQUIRED",
+      "Choose how many adult and how many child guests are coming in, then check in again."
+    );
+  }
+  if (!usesSinglePasses(source) && countGuests(guests) > 0) {
+    throw new HttpError(
+      422,
+      "SINGLE_PASSES_NOT_USED",
+      "This household's guest passes are not adult or child passes. Check its guests in from member details."
+    );
+  }
+};
+
+/** Checks in people of one household, their guests, or both: all or none. Every check-in that staff make goes through here. */
 export const checkInPeople = async (request: CheckInRequest) => {
-  const { clubId, staffId, membershipId, numGuests, source } = request;
+  const { clubId, staffId, membershipId, numGuests = 0, guests = NO_GUESTS, source } = request;
+  const guestCount = numGuests + countGuests(guests);
+  const household = { clubId, membershipId };
   const personIds = [...new Set(request.personIds)];
 
   try {
@@ -33,6 +58,7 @@ export const checkInPeople = async (request: CheckInRequest) => {
       const membership = await tx.membership.findFirst({
         where: { id: membershipId, clubId },
         select: {
+          source: true,
           status: true,
           tier: true,
           maxMembers: true,
@@ -64,13 +90,22 @@ export const checkInPeople = async (request: CheckInRequest) => {
       const inPool = people.find(({ checkinEvents }) => checkinEvents.length > 0);
       if (inPool) throw alreadyCheckedIn(people.length > 1 ? fullName(inPool) : undefined);
 
+      refuseWrongGuests(membership.source, numGuests, guests);
+      const hasMemberInside = people.length > 0 || membership.persons.some(({ checkinEvents }) => checkinEvents.length > 0);
+      if (guestCount > 0 && !hasMemberInside) {
+        throw new HttpError(422, "GUESTS_NEED_MEMBER", "Guests come in with a member. Check a family member in first.");
+      }
+      const guestPassIds = countGuests(guests) > 0 ? await reserveGuestPasses(tx, household, guests) : [];
       if (numGuests > 0 && numGuests > membership.guestPassesTotal - membership.guestPassesUsed) {
         throw new HttpError(403, "INSUFFICIENT_GUEST_PASSES", "Not enough guest passes available");
       }
 
-      const activeCheckins = await tx.checkinEvent.count({ where: { clubId, membershipId, isActive: true } });
+      // Guests who came in on their own do not take a member's place.
+      const activeCheckins = await tx.checkinEvent.count({
+        where: { clubId, membershipId, isActive: true, source: { not: GUESTS_ONLY_SOURCE } }
+      });
       const householdLimit = Math.max(membership.maxMembers, membership.persons.length);
-      if (activeCheckins + people.length > householdLimit) {
+      if (people.length > 0 && activeCheckins + people.length > householdLimit) {
         throw new HttpError(403, "MEMBERSHIP_AT_CAPACITY", "Membership is at capacity");
       }
 
@@ -86,12 +121,23 @@ export const checkInPeople = async (request: CheckInRequest) => {
             eventType: "check_in",
             isActive: true,
             checkedInAt,
-            numGuests: index === 0 ? numGuests : 0,
+            numGuests: index === 0 ? guestCount : 0,
             source
           },
           select: { id: true }
         });
         checkedIn.push({ personId: person.id, firstName: person.firstName, name: fullName(person), eventId: event.id });
+      }
+      if (guestPassIds.length > 0) {
+        const usedCheckinEventId =
+          checkedIn[0]?.eventId ??
+          (
+            await tx.checkinEvent.create({
+              data: { ...household, staffId, checkedInAt, numGuests: guestCount, source: GUESTS_ONLY_SOURCE },
+              select: { id: true }
+            })
+          ).id;
+        await markGuestPassesUsed(tx, household, guestPassIds, { usedAt: checkedInAt, usedCheckinEventId });
       }
       if (numGuests > 0) {
         await tx.membership.update({

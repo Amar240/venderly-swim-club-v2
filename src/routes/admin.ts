@@ -13,6 +13,7 @@ import {
   replayWebhookEventHandler
 } from "../handlers/adminWebhooks";
 import { getPricingSettings, savePricingSettings } from "../handlers/clubSettings";
+import { grantPasses, voidPass } from "../handlers/guestPasses";
 import { listPasses, preparePassRoute, replacePersonPass } from "../handlers/passes";
 import { checkRegistrationPayment, listRegistrationsToReview, settleRegistration } from "../handlers/registrationReview";
 import { adminAuth } from "../middleware/adminAuth";
@@ -37,6 +38,8 @@ export const createAdminRouter = ({ hostsManyClubs }: { hostsManyClubs: boolean 
   router.post("/registrations/:membershipId/check-payment", checkRegistrationPayment);
   router.get("/memberships/:membershipId/passes", preparePassRoute, listPasses);
   router.post("/persons/:personId/pass/replace", preparePassRoute, replacePersonPass);
+  router.post("/memberships/:membershipId/guest-passes", grantPasses);
+  router.post("/guest-passes/:id/void", voidPass);
 
   router.use(["/staff", "/settings", "/webhooks"], blockDemoFeature);
   router.get("/staff", listStaff);

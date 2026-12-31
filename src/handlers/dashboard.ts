@@ -1,5 +1,7 @@
 import type { RequestHandler } from "express";
 import { z } from "zod";
+import { accountHolderFirst, GUESTS_ONLY_SOURCE, isGuestGroup, nameGuestGroup } from "../lib/guestGroups";
+import { countGuests, NO_GUESTS } from "../lib/guestPassChoice";
 import { prisma } from "../lib/prisma";
 import { getNewYorkTodayBounds } from "../lib/timezone";
 import { HttpError } from "../middleware/errorHandler";
@@ -24,21 +26,28 @@ const manualSignoutSchema = z
   .object({
     personId: z.string().min(1).optional(),
     membershipId: z.string().min(1).optional(),
-    scope: z.enum(["person", "membership"]).default("person")
+    checkinEventId: z.string().min(1).optional(),
+    scope: z.enum(["person", "membership", "guests"]).default("person")
   })
-  .refine((value) => (value.scope === "person" && value.personId) || (value.scope === "membership" && value.membershipId), {
-    message: "personId required for scope=person, membershipId for scope=membership"
-  });
+  .refine(
+    ({ scope, personId, membershipId, checkinEventId }) =>
+      ({ person: personId, membership: membershipId, guests: checkinEventId })[scope],
+    { message: "personId required for scope=person, membershipId for scope=membership, checkinEventId for scope=guests" }
+  );
 
 const manualCheckinSchema = z.object({
   personId: z.string().min(1),
   numGuests: z.number().int().min(0).max(10).optional().default(0)
 });
 
-const householdCheckinSchema = z.object({
-  membershipId: z.string().min(1),
-  personIds: z.array(z.string().min(1)).min(1, "Choose at least one person").max(50, "Choose at most 50 people")
-});
+const guestCountSchema = z.number().int().min(0).max(50, "Choose at most 50 guests").default(0);
+const householdCheckinSchema = z
+  .object({
+    membershipId: z.string().min(1),
+    personIds: z.array(z.string().min(1)).max(50, "Choose at most 50 people").default([]),
+    guests: z.object({ adults: guestCountSchema, children: guestCountSchema }).default(NO_GUESTS)
+  })
+  .refine(({ personIds, guests }) => personIds.length > 0 || countGuests(guests) > 0, "Choose at least one person or guest");
 
 const updateCapacitySchema = z.object({
   capacity: z.number().int().min(1).max(2000)
@@ -55,7 +64,15 @@ export const getDashboardSummary: RequestHandler = async (_req, res, next) => {
     const clubId = getStaffClubId(staffResponse);
     const todayBounds = getNewYorkTodayBounds();
 
-    const [club, visitedTodayAgg, currentlyInPoolAgg, guestsToday, newMembersToday] = await Promise.all([
+    const [
+      club,
+      visitedTodayAgg,
+      visitedTodayGroups,
+      currentlyInPoolAgg,
+      currentlyInPoolGroups,
+      guestsToday,
+      newMembersToday
+    ] = await Promise.all([
       prisma.club.findUnique({
         where: { id: clubId },
         select: { maxCapacity: true }
@@ -72,6 +89,9 @@ export const getDashboardSummary: RequestHandler = async (_req, res, next) => {
         _count: { _all: true },
         _sum: { numGuests: true }
       }),
+      prisma.checkinEvent.count({
+        where: { clubId, source: GUESTS_ONLY_SOURCE, checkedInAt: { gte: todayBounds.start, lt: todayBounds.end } }
+      }),
       prisma.checkinEvent.aggregate({
         where: {
           clubId,
@@ -82,6 +102,9 @@ export const getDashboardSummary: RequestHandler = async (_req, res, next) => {
         },
         _count: { _all: true },
         _sum: { numGuests: true }
+      }),
+      prisma.checkinEvent.count({
+        where: { clubId, source: GUESTS_ONLY_SOURCE, isActive: true, checkedInAt: { gte: todayBounds.start } }
       }),
       prisma.checkinEvent.aggregate({
         where: {
@@ -110,10 +133,11 @@ export const getDashboardSummary: RequestHandler = async (_req, res, next) => {
     }
 
     const poolCapacity = club.maxCapacity;
-    const visitedTodayMembers = visitedTodayAgg._count._all ?? 0;
+    // A check-in is one member, unless it holds only guests.
+    const visitedTodayMembers = visitedTodayAgg._count._all - visitedTodayGroups;
     const visitedTodayGuests = visitedTodayAgg._sum.numGuests ?? 0;
     const visitedToday = visitedTodayMembers + visitedTodayGuests;
-    const currentlyInPoolMembers = currentlyInPoolAgg._count._all ?? 0;
+    const currentlyInPoolMembers = currentlyInPoolAgg._count._all - currentlyInPoolGroups;
     const currentlyInPoolGuests = currentlyInPoolAgg._sum.numGuests ?? 0;
     const currentlyInPool = currentlyInPoolMembers + currentlyInPoolGuests;
 
@@ -152,6 +176,8 @@ export const getActiveCheckins: RequestHandler = async (_req, res, next) => {
         id: true,
         checkedInAt: true,
         numGuests: true,
+        source: true,
+        membership: { select: { persons: accountHolderFirst } },
         person: {
           select: {
             id: true,
@@ -177,7 +203,13 @@ export const getActiveCheckins: RequestHandler = async (_req, res, next) => {
           checkedInAt: checkin.checkedInAt.toISOString(),
           numGuests: checkin.numGuests,
           checkinEventId: checkin.id
-        }))
+        })),
+      guestGroups: checkins.filter(isGuestGroup).map((checkin) => ({
+        checkinEventId: checkin.id,
+        name: nameGuestGroup(checkin.membership),
+        numGuests: checkin.numGuests,
+        checkedInAt: checkin.checkedInAt.toISOString()
+      }))
     });
   } catch (error) {
     next(error);
@@ -207,6 +239,8 @@ export const getRecentCheckinEvents: RequestHandler = async (req, res, next) => 
         checkedInAt: true,
         signedOutAt: true,
         numGuests: true,
+        source: true,
+        membership: { select: { tier: true, persons: accountHolderFirst } },
         person: {
           select: {
             id: true,
@@ -221,13 +255,14 @@ export const getRecentCheckinEvents: RequestHandler = async (req, res, next) => 
     });
 
     const events = checkins
-      .filter((event) => event.person)
+      .filter((event) => event.person || isGuestGroup(event))
       .map((event) => ({
         eventId: event.id,
-        personId: event.person!.id,
+        // Null for guests who came in on their own.
+        personId: event.person?.id ?? null,
         eventType: event.signedOutAt ? "sign_out" : event.eventType,
-        personName: fullName(event.person!),
-        membershipTier: event.person!.membership.tier,
+        personName: event.person ? fullName(event.person) : nameGuestGroup(event.membership),
+        membershipTier: event.person?.membership.tier ?? event.membership?.tier ?? "",
         // One row per visit: both halves of the check-in/sign-out pair.
         checkedInAt: event.checkedInAt.toISOString(),
         signedOutAt: event.signedOutAt?.toISOString() ?? null,
@@ -316,7 +351,7 @@ export const manualSignout: RequestHandler = async (req, res, next) => {
     const staffResponse = res as StaffResponse;
     const clubId = getStaffClubId(staffResponse);
     const staffId = staffResponse.locals.staff.id;
-    const { personId, membershipId, scope } = manualSignoutSchema.parse(req.body);
+    const { personId, membershipId, checkinEventId, scope } = manualSignoutSchema.parse(req.body);
 
     if (scope === "membership") {
       if (!membershipId) {
@@ -377,6 +412,21 @@ export const manualSignout: RequestHandler = async (req, res, next) => {
         message: `Signed out ${count} ${count === 1 ? "person" : "people"}`,
         signedOut
       });
+      return;
+    }
+
+    if (scope === "guests") {
+      const group = await prisma.checkinEvent.findFirst({
+        where: { id: checkinEventId, clubId, isActive: true, source: GUESTS_ONLY_SOURCE },
+        select: { id: true, membership: { select: { persons: accountHolderFirst } } }
+      });
+      if (!group) throw new HttpError(404, "ACTIVE_CHECKIN_NOT_FOUND", "Active check-in was not found");
+
+      await prisma.checkinEvent.update({
+        where: { id: group.id },
+        data: { isActive: false, signedOutAt: new Date(), staffId }
+      });
+      res.json({ success: true, message: `Signed out ${nameGuestGroup(group.membership)}` });
       return;
     }
 
@@ -465,17 +515,17 @@ export const manualCheckin: RequestHandler = async (req, res, next) => {
   }
 };
 
-/** Checks in the people ticked after a pass was scanned. */
+/** Checks in the people and guests that staff chose, after a scan or in member details. */
 export const householdCheckin: RequestHandler = async (req, res, next) => {
   try {
     const { clubId, id: staffId } = (res as StaffResponse).locals.staff;
-    const { membershipId, personIds } = householdCheckinSchema.parse(req.body);
+    const { membershipId, personIds, guests } = householdCheckinSchema.parse(req.body);
     const { checkedIn, checkedInAt } = await checkInPeople({
       clubId,
       staffId,
       membershipId,
       personIds,
-      numGuests: 0,
+      guests,
       source: "gate_scan"
     });
 
@@ -483,6 +533,7 @@ export const householdCheckin: RequestHandler = async (req, res, next) => {
       status: "ok",
       data: {
         checkedIn: checkedIn.map(({ personId, name }) => ({ personId, name })),
+        guests,
         checkedInAt: checkedInAt.toISOString()
       }
     });

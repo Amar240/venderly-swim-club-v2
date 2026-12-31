@@ -4,8 +4,10 @@ import { useHouseholdCheckin, useLookUpPass } from "../hooks/usePasses";
 import { type CameraState, useQrCamera } from "../hooks/useQrCamera";
 import type { ScannedHousehold, ScannedPerson } from "../lib/api";
 import { describeCheckinError, describePassError } from "../lib/apiErrors";
+import { countGuests, describeWhoCameIn, limitGuests, NO_GUESTS } from "../lib/guestPasses";
 import { describeKind } from "../lib/household";
 import { cn } from "../lib/utils";
+import { GuestSteppers } from "./GuestSteppers";
 import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "./ui/dialog";
@@ -20,10 +22,6 @@ const CAMERA_MESSAGES: Record<Exclude<CameraState, "ready">, string> = {
 };
 
 const fullName = ({ firstName, lastName }: ScannedPerson): string => `${firstName} ${lastName}`.trim();
-
-/** "Ana, Ben and Cal" */
-const listNames = (names: string[]): string =>
-  names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
 
 export const ScanPassDialog = ({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) => (
   <Dialog open={open} onOpenChange={onOpenChange}>
@@ -164,11 +162,14 @@ const HouseholdCheckin = ({ code, found, onDone }: HouseholdCheckinProps) => {
   const [ticked, setTicked] = useState<string[]>(() =>
     found.people.filter(({ id, isInPool }) => id === found.personId && !isInPool).map(({ id }) => id)
   );
+  const [guestPasses, setGuestPasses] = useState(found.guestPasses);
+  const [guests, setGuests] = useState(NO_GUESTS);
   const checkin = useHouseholdCheckin();
   const refresh = useLookUpPass();
   const headingRef = useRef<HTMLHeadingElement>(null);
   // What had the focus is hidden now. This also makes a screen reader say whose household it is.
   useEffect(() => headingRef.current?.focus(), []);
+  const canBringGuests = guestPasses !== null && countGuests(guestPasses) > 0;
   const outside = people.filter(({ isInPool }) => !isInPool);
 
   const toggle = (id: string) => {
@@ -178,16 +179,18 @@ const HouseholdCheckin = ({ code, found, onDone }: HouseholdCheckinProps) => {
 
   const checkIn = () =>
     checkin.mutate(
-      { membershipId: found.membershipId, personIds: ticked },
+      { membershipId: found.membershipId, personIds: ticked, guests },
       {
-        onSuccess: ({ checkedIn }) =>
-          onDone(`Checked in ${listNames(checkedIn.map(({ name }) => name))}. Ready for the next pass.`),
+        onSuccess: ({ checkedIn, guests: cameIn }) =>
+          onDone(`Checked in ${describeWhoCameIn(checkedIn.map(({ name }) => name), cameIn)}. Ready for the next pass.`),
         // Someone else may have checked them in meanwhile, so show how things stand now.
         onError: () =>
           refresh.mutate(code, {
             onSuccess: (latest) => {
               setPeople(latest.people);
               setRefusal(latest.refusal);
+              setGuestPasses(latest.guestPasses);
+              setGuests((current) => limitGuests(current, latest.guestPasses ?? NO_GUESTS));
               setTicked((current) => latest.people.filter(({ id, isInPool }) => current.includes(id) && !isInPool).map(({ id }) => id));
             }
           })
@@ -244,6 +247,22 @@ const HouseholdCheckin = ({ code, found, onDone }: HouseholdCheckinProps) => {
         })}
       </ul>
 
+      {!refusal && guestPasses ? (
+        <GuestSteppers
+          available={guestPasses}
+          guests={guests}
+          disabled={checkin.isPending}
+          onChange={(next) => {
+            checkin.reset();
+            setGuests(next);
+          }}
+        />
+      ) : null}
+
+      {!refusal && outside.length === 0 ? (
+        <p className="text-center text-base font-semibold">Everyone is already in the pool.</p>
+      ) : null}
+
       {checkin.isError ? (
         <p role="alert" className="rounded-lg bg-danger-bg p-4 text-base font-semibold text-danger-fg">
           {describeCheckinError(checkin.error)}
@@ -254,13 +273,15 @@ const HouseholdCheckin = ({ code, found, onDone }: HouseholdCheckinProps) => {
         <p role="alert" className="rounded-lg bg-danger-bg p-4 text-center text-xl font-semibold text-danger-fg">
           {refusal}
         </p>
-      ) : outside.length > 0 ? (
-        <Button className="h-14 w-full text-lg" disabled={ticked.length === 0 || checkin.isPending} onClick={checkIn}>
+      ) : outside.length > 0 || canBringGuests ? (
+        <Button
+          className="h-14 w-full text-lg"
+          disabled={ticked.length + countGuests(guests) === 0 || checkin.isPending}
+          onClick={checkIn}
+        >
           {checkin.isPending ? "Checking in…" : "Check in"}
         </Button>
-      ) : (
-        <p className="text-center text-base font-semibold">Everyone is already in the pool.</p>
-      )}
+      ) : null}
       <Button variant="outline" className="h-14 w-full text-base" disabled={checkin.isPending} onClick={() => onDone(null)}>
         Scan another pass
       </Button>

@@ -85,8 +85,9 @@ export const useManualSignout = () => {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: async (personId: string) => {
-      const response = await api.post<{ success: boolean; message: string }>("/dashboard/signout/manual", { personId });
+    mutationFn: async (who: string | { checkinEventId: string }) => {
+      const body = typeof who === "string" ? { personId: who } : { scope: "guests", ...who };
+      const response = await api.post<{ success: boolean; message: string }>("/dashboard/signout/manual", body);
       return response.data;
     },
     onSuccess: async () => {

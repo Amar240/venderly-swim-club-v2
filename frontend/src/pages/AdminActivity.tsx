@@ -13,6 +13,7 @@ import {
   TableRow
 } from "../components/ui/table";
 import { fetchActivity, fetchEditActivity, fetchStaff } from "../lib/api";
+import { describeGuestCounts } from "../lib/guestPasses";
 import { pollOnceLoaded } from "../lib/queryClient";
 import { useAuth } from "../hooks/useAuth";
 
@@ -47,6 +48,8 @@ const formatEditAction = (targetType: string): string => {
   if (targetType === "person_remove") return "Removed";
   if (targetType === "person_add") return "Added";
   if (targetType === "guest_passes_adjust") return "Adjusted passes";
+  if (targetType === "guest_passes_grant") return "Added guest passes";
+  if (targetType === "guest_pass_void") return "Voided a guest pass";
   return "Edited";
 };
 
@@ -64,6 +67,15 @@ const formatGuestPassAdjustment = (changes: Record<string, unknown>): string | n
   const notes = typeof changes.notes === "string" && changes.notes.trim().length > 0 ? changes.notes.trim() : null;
 
   return [`${delta > 0 ? "+" : ""}${delta} passes`, reason, notes].filter(Boolean).join(" · ");
+};
+
+/** What changed about single guest passes, such as "2 adult, 1 child · Paid in cash". */
+const formatSinglePassChange = (targetType: string, changes: Record<string, unknown>): string | null => {
+  const note = typeof changes.note === "string" ? changes.note : "";
+  if (targetType === "guest_passes_grant") {
+    return `${describeGuestCounts({ adults: Number(changes.adults), children: Number(changes.children) })} · ${note}`;
+  }
+  return targetType === "guest_pass_void" ? `1 ${String(changes.ticketType)} · ${note}` : null;
 };
 
 export const AdminActivity = () => {
@@ -281,9 +293,11 @@ export const AdminActivity = () => {
                     <TableCell>{event.targetLabel}</TableCell>
                     <TableCell>
                       <div className="flex flex-wrap gap-2">
-                        {event.targetType === "guest_passes_adjust" ? (
+                        {event.targetType.startsWith("guest_pass") ? (
                           <Badge variant="outline" className="border-brand-border text-slate-700">
-                            {formatGuestPassAdjustment(event.changes) ?? "Guest passes adjusted"}
+                            {formatSinglePassChange(event.targetType, event.changes) ??
+                              formatGuestPassAdjustment(event.changes) ??
+                              "Guest passes adjusted"}
                           </Badge>
                         ) : (
                           Object.entries(event.changes).map(([field, change]) =>

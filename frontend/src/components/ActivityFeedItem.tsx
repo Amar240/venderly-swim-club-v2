@@ -41,24 +41,33 @@ export const ActivityFeedItem = ({
 }) => {
   const isCompletedVisit = Boolean(event.signedOutAt);
   const Icon = isCompletedVisit ? LogOut : LogIn;
-
-  return (
-    <button
-      type="button"
-      className="flex min-h-[56px] w-full cursor-pointer gap-3 rounded-lg border border-brand-border bg-white p-3 text-left transition-colors hover:bg-brand-background/60"
-      onClick={() => onOpenMember(event.personId)}
-    >
+  const { personId } = event;
+  const layout = "flex min-h-[56px] w-full gap-3 rounded-lg border border-brand-border bg-white p-3 text-left";
+  const content = (
+    <>
       <div className={isCompletedVisit ? "mt-0.5 text-brand-primary" : "mt-0.5 text-brand-success"}>
         <Icon className="h-5 w-5" />
       </div>
       <div className="min-w-0 flex-1">
-        <p className="truncate font-semibold text-brand-navy">{event.personName}</p>
+        <p className={personId === null ? "break-words font-semibold text-brand-navy" : "truncate font-semibold text-brand-navy"}>{event.personName}</p>
         <p className="text-sm text-slate-500">
           {isCompletedVisit && event.signedOutAt
             ? formatVisitRange(event.checkedInAt, event.signedOutAt)
             : `Checked in · ${formatFeedTime(event.checkedInAt)}`}
         </p>
       </div>
+    </>
+  );
+
+  // Guests who came in on their own have no member to open.
+  if (personId === null) return <div className={layout}>{content}</div>;
+  return (
+    <button
+      type="button"
+      className={`${layout} cursor-pointer transition-colors hover:bg-brand-background/60`}
+      onClick={() => onOpenMember(personId)}
+    >
+      {content}
     </button>
   );
 };

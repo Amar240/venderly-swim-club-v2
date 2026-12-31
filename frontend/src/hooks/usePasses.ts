@@ -29,8 +29,7 @@ export const useLookUpPass = () => useMutation({ mutationFn: lookUpPass, gcTime:
 export const useHouseholdCheckin = () => {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ membershipId, personIds }: { membershipId: string; personIds: string[] }) =>
-      checkInHousehold(membershipId, personIds),
+    mutationFn: checkInHousehold,
     onSettled: () => {
       // Not awaited, so the scanner is ready for the next person at once.
       for (const key of ["dashboard", "members", "memberships"]) void queryClient.invalidateQueries({ queryKey: [key] });

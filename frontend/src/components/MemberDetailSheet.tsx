@@ -28,15 +28,20 @@ import {
   useUpdateEmergency,
   useUpdatePerson
 } from "../hooks/useMemberEdit";
+import { useHouseholdCheckin } from "../hooks/usePasses";
 import { useMemberDetail } from "../hooks/useMembers";
 import { useMotion } from "../hooks/useMotion";
 import { useAuth } from "../hooks/useAuth";
 import type { GuestPassAdjustmentReason, MemberDetail, MemberDetailFamilyMember, MemberDetailResponse } from "../lib/api";
+import { describeCheckinError } from "../lib/apiErrors";
+import { countAvailablePasses, countGuests, describeWhoCameIn, limitGuests, NO_GUESTS } from "../lib/guestPasses";
 import { describeMember, getEntryRefusal } from "../lib/household";
 import { slideInRight } from "../lib/motion";
 import { getRegistrationStatus } from "../lib/registrationReview";
 import { cn } from "../lib/utils";
 import { GuestPassBar } from "./GuestPassBar";
+import { GuestSteppers } from "./GuestSteppers";
+import { HouseholdGuestPasses } from "./HouseholdGuestPasses";
 import { HouseholdPasses } from "./HouseholdPasses";
 import { RegistrationPayment } from "./RegistrationPayment";
 import { StatusDot } from "./StatusDot";
@@ -185,6 +190,7 @@ const HouseholdSheetBody = ({ member, clickedPersonId }: { member: MemberDetail;
   const [passesOpen, setPassesOpen] = useState(false);
   const [localStatus, setLocalStatus] = useState<Record<string, boolean>>({});
   const [guestCount, setGuestCount] = useState(0);
+  const [chosenGuests, setChosenGuests] = useState(NO_GUESTS);
   const [localActiveGuests, setLocalActiveGuests] = useState<Record<string, number>>({});
   const [editing, setEditing] = useState<EditingSection>(null);
   const [addingMember, setAddingMember] = useState(false);
@@ -200,6 +206,7 @@ const HouseholdSheetBody = ({ member, clickedPersonId }: { member: MemberDetail;
   const isAdmin = staff?.role === "ADMIN";
   const manualCheckin = useManualCheckin();
   const manualSignout = useManualSignout();
+  const householdCheckin = useHouseholdCheckin();
   const personMutation = useUpdatePerson(clickedPersonId, editing?.type === "person" ? editing.personId : "");
   const addressMutation = useUpdateAddress(member.membership.membershipId, clickedPersonId);
   const emergencyMutation = useUpdateEmergency(member.membership.membershipId, clickedPersonId);
@@ -211,6 +218,7 @@ const HouseholdSheetBody = ({ member, clickedPersonId }: { member: MemberDetail;
   useEffect(() => {
     setLocalStatus({});
     setGuestCount(0);
+    setChosenGuests(NO_GUESTS);
     setLocalActiveGuests({});
     setEditing(null);
     setAddingMember(false);
@@ -326,7 +334,29 @@ const HouseholdSheetBody = ({ member, clickedPersonId }: { member: MemberDetail;
     [localStatus, member.family]
   );
 
+  // Adult and child passes. Null for a household that has one plain number of passes.
+  const { guestPasses } = member.membership;
+  const availablePasses = countAvailablePasses(guestPasses ?? []);
+  const guests = limitGuests(chosenGuests, availablePasses);
+
+  const checkInWithGuests = (personIds: string[]) =>
+    householdCheckin.mutate(
+      { membershipId: member.membership.membershipId, personIds, guests },
+      {
+        onSuccess: ({ checkedIn, guests: cameIn }) => {
+          setChosenGuests(NO_GUESTS);
+          toast.success(`Checked in ${describeWhoCameIn(checkedIn.map(({ name }) => name), cameIn)}.`);
+        },
+        onError: (error) => toast.error(describeCheckinError(error))
+      }
+    );
+
   const checkIn = (person: MemberDetailFamilyMember) => {
+    if (countGuests(guests) > 0) {
+      checkInWithGuests([person.personId]);
+      return;
+    }
+
     const numGuests = Math.min(guestCount, guestPassesRemaining);
 
     setLocalStatus((current) => ({ ...current, [person.personId]: true }));
@@ -428,46 +458,76 @@ const HouseholdSheetBody = ({ member, clickedPersonId }: { member: MemberDetail;
         />
       ) : null}
 
-      <div className="rounded-xl border border-brand-border bg-brand-background/70 p-4">
-        {member.membership.guestPassesTotal === 0 ? (
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <p className="text-sm font-semibold text-brand-navy">Guest Passes</p>
-              <p className="mt-1 text-sm text-slate-600">No guest passes purchased</p>
+      {guestPasses ? (
+        <>
+          <HouseholdGuestPasses
+            membershipId={member.membership.membershipId}
+            householdName={`${accountHolder.lastName} Family`}
+            passes={guestPasses}
+            canEdit={isAdmin}
+          />
+          {entryRefusal || countGuests(availablePasses) === 0 ? null : (
+            <div className="space-y-3">
+              <GuestSteppers
+                title="Guests coming in now"
+                available={availablePasses}
+                guests={guests}
+                disabled={householdCheckin.isPending}
+                onChange={setChosenGuests}
+              />
+              {countGuests(guests) > 0 ? (
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <p className="text-sm text-muted-foreground">Check in a family member below to bring them along.</p>
+                  <Button variant="outline" disabled={householdCheckin.isPending} onClick={() => checkInWithGuests([])}>
+                    Check in guests only
+                  </Button>
+                </div>
+              ) : null}
             </div>
-            {isAdmin ? (
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => setAdjustPassesOpen(true)}
-                className="self-start border-brand-primary text-brand-primary hover:bg-white sm:self-auto"
-              >
-                + Add Passes
-              </Button>
-            ) : null}
-          </div>
-        ) : (
-          <GuestPassBar
-            total={member.membership.guestPassesTotal}
-            used={member.membership.guestPassesUsed}
-            usedToday={member.membership.guestPassesUsedToday}
-            action={
-              isAdmin ? (
+          )}
+        </>
+      ) : (
+        <div className="rounded-xl border border-brand-border bg-brand-background/70 p-4">
+          {member.membership.guestPassesTotal === 0 ? (
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <p className="text-sm font-semibold text-brand-navy">Guest Passes</p>
+                <p className="mt-1 text-sm text-slate-600">No guest passes purchased</p>
+              </div>
+              {isAdmin ? (
                 <Button
                   type="button"
                   variant="outline"
                   onClick={() => setAdjustPassesOpen(true)}
-                  className="h-9 border-brand-primary px-3 text-brand-primary hover:bg-white"
+                  className="self-start border-brand-primary text-brand-primary hover:bg-white sm:self-auto"
                 >
-                  Adjust
+                  + Add Passes
                 </Button>
-              ) : undefined
-            }
-          />
-        )}
-      </div>
+              ) : null}
+            </div>
+          ) : (
+            <GuestPassBar
+              total={member.membership.guestPassesTotal}
+              used={member.membership.guestPassesUsed}
+              usedToday={member.membership.guestPassesUsedToday}
+              action={
+                isAdmin ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => setAdjustPassesOpen(true)}
+                    className="h-9 border-brand-primary px-3 text-brand-primary hover:bg-white"
+                  >
+                    Adjust
+                  </Button>
+                ) : undefined
+              }
+            />
+          )}
+        </div>
+      )}
 
-      {guestPassesRemaining > 0 ? (
+      {!guestPasses && guestPassesRemaining > 0 ? (
         <div className="rounded-lg border border-brand-border bg-white p-4">
           <div className="flex items-center justify-between gap-4">
             <div>
@@ -509,7 +569,7 @@ const HouseholdSheetBody = ({ member, clickedPersonId }: { member: MemberDetail;
         <div className="space-y-3">
           {family.map((person) => {
             const isClicked = person.personId === clickedPersonId;
-            const isBusy = manualCheckin.isPending || manualSignout.isPending;
+            const isBusy = manualCheckin.isPending || manualSignout.isPending || householdCheckin.isPending;
             const isEditingPerson = editing?.type === "person" && editing.personId === person.personId;
 
             if (isEditingPerson) {

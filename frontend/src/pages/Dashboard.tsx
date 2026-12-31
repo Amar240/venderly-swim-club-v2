@@ -7,6 +7,7 @@ import { ActiveMemberRow } from "../components/ActiveMemberRow";
 import { ActivityFeedItem } from "../components/ActivityFeedItem";
 import { CapacityBar } from "../components/CapacityBar";
 import { CapacityBanner } from "../components/CapacityBanner";
+import { GuestGroupRow } from "../components/GuestGroupRow";
 import { MemberDetailSheet } from "../components/MemberDetailSheet";
 import { ScanPassDialog } from "../components/ScanPassDialog";
 import { StatCard } from "../components/StatCard";
@@ -76,10 +77,10 @@ export const Dashboard = () => {
     setSelectedPersonId(personId);
   };
 
-  const [confirmSignOut, setConfirmSignOut] = useState<{ personId: string; name: string } | null>(null);
+  const [confirmSignOut, setConfirmSignOut] = useState<{ who: string | { checkinEventId: string }; name: string } | null>(null);
 
   const signOut = (personId: string, name: string): void => {
-    setConfirmSignOut({ personId, name });
+    setConfirmSignOut({ who: personId, name });
   };
 
   const performSignOut = (): void => {
@@ -87,9 +88,9 @@ export const Dashboard = () => {
       return;
     }
 
-    manualSignout.mutate(confirmSignOut.personId, {
+    manualSignout.mutate(confirmSignOut.who, {
       onSuccess: (result) => toast.success(result.message),
-      onError: () => toast.error("Could not sign out this member.")
+      onError: () => toast.error(`We could not sign out ${confirmSignOut.name}. Try again.`)
     });
     setConfirmSignOut(null);
   };
@@ -179,7 +180,7 @@ export const Dashboard = () => {
           <DashboardColumn title="Currently In Pool" tourId="admin-live-activity">
             {activeQuery.isLoading ? (
               <SkeletonList />
-            ) : active?.persons.length ? (
+            ) : active && active.persons.length + active.guestGroups.length > 0 ? (
               <motion.div
                 initial={reduced ? false : "hidden"}
                 animate="show"
@@ -193,6 +194,14 @@ export const Dashboard = () => {
                     onSignOut={signOut}
                     onOpenMember={openMember}
                     isSigningOut={manualSignout.isPending}
+                  />
+                ))}
+                {active.guestGroups.map((group) => (
+                  <GuestGroupRow
+                    key={group.checkinEventId}
+                    group={group}
+                    isSigningOut={manualSignout.isPending}
+                    onSignOut={() => setConfirmSignOut({ who: { checkinEventId: group.checkinEventId }, name: group.name })}
                   />
                 ))}
               </motion.div>

@@ -7,7 +7,7 @@ const source = "ghl_registration";
 describe.each([
   ["on the server", server],
   ["on the screens", screens]
-])("households %s", (_where, { describeKind, describeMember, getEntryRefusal, getMemberKind }) => {
+])("households %s", (_where, { describeKind, describeMember, getEntryRefusal, getMemberKind, usesSinglePasses }) => {
   it.each([
     [{ relationship: "self", age: null }, "adult", "Adult"],
     [{ relationship: "family_member", age: null }, "adult", "Adult"],
@@ -27,6 +27,10 @@ describe.each([
     expect(describeMember(parent)).toBe("self");
     expect(getMemberKind(son)).toBe("son");
     expect(describeMember(son)).toBe("son · 12");
+  });
+
+  it("uses adult and child guest passes only for households from the registration form", () => {
+    expect(["ghl_registration", "ghl_signup", "test_seed", "demo_import"].map(usesSinglePasses)).toEqual([true, false, false, false]);
   });
 
   it("names a kind the server sent", () => {

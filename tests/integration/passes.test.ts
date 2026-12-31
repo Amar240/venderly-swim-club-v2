@@ -184,6 +184,7 @@ describe.each(["full", "pilot"])("Passes at the gate in %s mode (integration)", 
         canEnter: true,
         refusal: null,
         personId: ids[1],
+        guestPasses: { adults: 0, children: 0 },
         people: [
           { id: ids[0], firstName: "Ana", lastName: "Reyes", kind: "adult", isInPool: true },
           { id: ids[1], firstName: "Ben", lastName: "Reyes", kind: "child", isInPool: false },

@@ -35,6 +35,9 @@ export const describeMember = (person: KindDetails): string => {
 /** A kind sent by the server, as a label. */
 export const describeKind = (kind: string): string => (kind in KIND_LABELS ? KIND_LABELS[kind as MemberKind] : kind);
 
+/** Whether guest passes are single adult and child passes here. Every other household has one plain number of them. */
+export const usesSinglePasses = (source: string): boolean => source === REGISTRATION_SOURCE;
+
 /** Why a household may not enter, or null when it may. */
 export const getEntryRefusal = ({ source, status, paymentStatus }: EntryDetails): EntryRefusal | null => {
   if (status === "ACTIVE") return null;

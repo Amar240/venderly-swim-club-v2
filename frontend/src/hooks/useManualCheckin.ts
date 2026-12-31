@@ -54,6 +54,7 @@ export const useManualCheckin = () => {
         }
 
         return {
+          ...current,
           count: current.count + 1,
           persons: [
             {

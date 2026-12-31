@@ -287,3 +287,26 @@ describe("buildInsights", () => {
     ).toEqual([]);
   });
 });
+
+describe("guests who came in on their own", () => {
+  it("are guests in every report, never a member's visit", () => {
+    const member = {
+      checkedInAt: new Date("2026-06-01T16:00:00Z"),
+      signedOutAt: null,
+      personId: "person_1" as string | null,
+      membershipId: "membership_1",
+      numGuests: 0,
+      source: "gate_scan"
+    };
+    const guests = { ...member, personId: null, numGuests: 3, source: "gate_guests" };
+    // A member who was deleted later. Their visit still counts.
+    const deleted = { ...member, personId: null };
+    const checkins = [member, guests, deleted];
+
+    expect(zeroFillDailyVisits(["2026-06-01"], checkins)).toEqual([{ date: "2026-06-01", members: 2, guests: 3 }]);
+    expect(buildPeakHeatmap(checkins).reduce((total, { count }) => total + count, 0)).toBe(2);
+    expect(buildCapacity(checkins, ["2026-06-01"], 100).dailyPeaks.get("2026-06-01")).toBe(
+      buildCapacity([member, deleted], ["2026-06-01"], 100).dailyPeaks.get("2026-06-01")
+    );
+  });
+});

@@ -1,6 +1,7 @@
 import type { RequestHandler } from "express";
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
+import { usesSinglePasses } from "../lib/household";
 import { prisma } from "../lib/prisma";
 import { HttpError } from "../middleware/errorHandler";
 import type { StaffResponse } from "../middleware/jwtAuth";
@@ -405,6 +406,7 @@ export const adjustGuestPasses: RequestHandler = async (req, res, next) => {
       where: { id, clubId },
       select: {
         id: true,
+        source: true,
         guestPassesTotal: true,
         guestPassesUsed: true,
         persons: {
@@ -420,6 +422,14 @@ export const adjustGuestPasses: RequestHandler = async (req, res, next) => {
 
     if (!membership) {
       throw new HttpError(404, "MEMBERSHIP_NOT_FOUND", "Membership was not found");
+    }
+
+    if (usesSinglePasses(membership.source)) {
+      throw new HttpError(
+        422,
+        "SINGLE_PASSES_USED",
+        "This household has adult and child guest passes. Add or void them in member details."
+      );
     }
 
     const nextTotal = calculateGuestPassAdjustment({

@@ -1,11 +1,13 @@
 import type { RequestHandler } from "express";
 import { z } from "zod";
-import { getEntryRefusal, getMemberKind } from "../lib/household";
+import { nameHousehold } from "../lib/guestGroups";
+import { getEntryRefusal, getMemberKind, usesSinglePasses } from "../lib/household";
 import { readPassCode } from "../lib/passCodes";
 import { isIntegrationKeyUsable } from "../lib/secretBox";
 import { limitFailures } from "../lib/signInLimits";
 import { HttpError } from "../middleware/errorHandler";
 import type { StaffResponse } from "../middleware/jwtAuth";
+import { countAvailableGuestPasses } from "../services/guestPasses";
 import { findHouseholdByCode, listHouseholdPasses, replacePass } from "../services/personPasses";
 
 const membershipParamsSchema = z.object({ membershipId: z.string().min(1) });
@@ -73,16 +75,19 @@ export const lookUpPass: RequestHandler = async (req, res, next) => {
     if (!found) throw new HttpError(404, "PASS_NOT_FOUND", "This pass was not found");
 
     const { membership, personId } = found;
-    const [accountHolder] = membership.persons;
     const refusal = getEntryRefusal(membership);
     res.json({
       status: "ok",
       data: {
         membershipId: membership.id,
-        name: `${accountHolder.lastName || accountHolder.firstName} Family`,
+        name: nameHousehold(membership.persons),
         canEnter: refusal === null,
         refusal,
         personId,
+        // Null for a household whose passes are not adult or child passes.
+        guestPasses: usesSinglePasses(membership.source)
+          ? await countAvailableGuestPasses({ clubId, membershipId: membership.id })
+          : null,
         people: membership.persons.map((person) => ({
           id: person.id,
           firstName: person.firstName,

@@ -1,6 +1,7 @@
 import type { RequestHandler } from "express";
 import { Prisma, type StaffRole } from "@prisma/client";
 import { z } from "zod";
+import { accountHolderFirst, isGuestGroup, nameGuestGroup } from "../lib/guestGroups";
 import { prisma } from "../lib/prisma";
 import { getDayBounds, getNewYorkTodayBounds } from "../lib/timezone";
 import { HttpError } from "../middleware/errorHandler";
@@ -76,6 +77,8 @@ type ActivityCheckin = {
   signedOutAt: Date | null;
   staff: { id: string; name: string } | null;
   person: { firstName: string; lastName: string } | null;
+  source?: string;
+  membership?: { persons: { firstName: string; lastName: string }[] } | null;
 };
 
 export type AdminActivityEvent = {
@@ -124,7 +127,11 @@ export const flattenActivityEvents = (events: ActivityCheckin[]): AdminActivityE
         return [];
       }
 
-      const memberName = event.person ? fullName(event.person) : "Unknown member";
+      const memberName = event.person
+        ? fullName(event.person)
+        : isGuestGroup(event)
+          ? nameGuestGroup(event.membership)
+          : "Unknown member";
       const checkinEntry: AdminActivityEvent = {
         eventId: event.id,
         timestamp: event.checkedInAt.toISOString(),
@@ -368,6 +375,8 @@ export const listActivity: RequestHandler = async (req, res, next) => {
         id: true,
         checkedInAt: true,
         signedOutAt: true,
+        source: true,
+        membership: { select: { persons: accountHolderFirst } },
         person: {
           select: {
             firstName: true,
