@@ -509,12 +509,126 @@ missing liveMode returns 409; not a Venderly admin refused; nothing saved; audit
 Run lint, typecheck, unit and integration tests. Do not commit, push or deploy.
 ```
 
-## Piece 4.5b — Confirm the payment (needs one real sample first)
+## What a real payment looks like (sampled 2026-12-31)
 
-The app looks up the family's payment in GoHighLevel's transactions, records the amount and the
-transaction id under `paymentData.confirmedPayment`, and only then sets "paid" and makes the
-membership active. The prompt is written from one real test-mode transaction, because the
-documentation does not say whether amounts are dollars or cents, or how a form payment names its
-source. Getting that sample needs a Private Integration token for Graylyn's sub-account with the
-scopes `payments/transactions.readonly` and `forms.readonly`, set through 4.5a's screen. In the
-sandbox only test-mode transactions may be read.
+`docs/integration/samples/transactions-test-contact.sample.json` is what
+`GET /payments/transactions?contactId=...` returned for the test family, scrubbed. What it shows:
+
+- `amount` is in dollars as a number (902). `chargeSnapshot.amount_received` is the same payment
+  in cents (90200).
+- `status` is "succeeded" or "failed". `liveMode` is a boolean. `amountRefunded` is in dollars.
+- A form payment has `entitySourceType` "form", `entitySourceId` = the form's id, and
+  `entitySourceMeta.submissionId` = the id of the form submission.
+- `chargeId` is Stripe's payment intent id. `createdAt` is within a minute before our webhook
+  arrived for the same registration.
+- One contact can have several payments: this one has three paid and one failed.
+- `chargeSnapshot` is Stripe's whole payment object: card fingerprint, last four digits, billing
+  name, email and phone, a receipt link and a client secret. So is `ipAddress`. None of that may
+  be stored or logged.
+
+## Prompt 4.5b — Confirm the payment and make the household active
+
+```
+Read CLAUDE.md, docs/integration/DATA_SOURCES_AND_FEATURES.md and the section "What a real
+payment looks like" in docs/build/STEP4_GRAYLYN_INTAKE_PROMPTS.md, then
+docs/integration/samples/transactions-test-contact.sample.json. Build from that sample. Do not
+guess a field that is not in it.
+
+Step 4, piece 5b. The app finds a household's payment in GoHighLevel, records it, and only then
+marks the household paid and active.
+
+Before writing code, tell me how the existing timed jobs (autoSignout, webhookCleanup,
+emailDigest) are started and switched off, and whether anything stops two server instances
+running the same job at once.
+
+Database, one additive migration: model MembershipPayment, table membership_payments:
+id, clubId, membershipId, provider (text, "ghl"), transactionId, amountCents Int, currency,
+refundedCents Int default 0, liveMode Boolean, paidAt DateTime, chargeId String?,
+submissionId String?, source (text: "auto" or "manual"), confirmedByStaffId String?, createdAt.
+Unique on (clubId, provider, transactionId), so one payment can never confirm two households.
+Index on (clubId, membershipId). Relations to Club and Membership with onDelete Cascade.
+
+Reading a transaction, src/lib/ghlTransactions.ts, pure, zod, unit tested:
+- Keep only: _id, contactId, amount, currency, status, liveMode, entitySourceType,
+  entitySourceId, entitySourceMeta.submissionId, chargeId, createdAt, amountRefunded, and
+  chargeSnapshot.amount_received. Everything else is dropped at once and is never stored,
+  logged or returned. In particular nothing else from chargeSnapshot, and never ipAddress.
+- Dollars to cents from the number without float error (round to the nearest cent). When
+  chargeSnapshot.amount_received is present and differs from that, the transaction is unreadable.
+- An item that cannot be read is skipped and counted, not fatal.
+
+GoHighLevel client: listTransactionsForContact gains limit 50.
+
+Which mode counts. New environment variable GHL_PAYMENT_MODE, "live" or "test". Missing or
+anything else means "live". In "live" only transactions with liveMode true count; in "test" only
+liveMode false. Add it to .env.example with a note that the sandbox uses "test". A test payment
+must never activate a household where the mode is live.
+
+Finding the payment, src/services/paymentConfirmation.ts, confirmPayment(membershipId, by):
+1. Only for memberships with source "ghl_registration" that have no MembershipPayment yet.
+   Outcome "already_confirmed" otherwise.
+2. The club needs a ghlLocationId and a stored token: outcome "not_connected" otherwise.
+3. Fetch the contact's transactions. A GhlError gives the outcome "ghl_unavailable" (or
+   "ghl_unauthorized"); nothing changes.
+4. Candidates are transactions that: belong to this contact; are in the mode that counts; have
+   entitySourceType "form"; have currency usd; were created between 15 minutes before and 10
+   minutes after the membership's submittedAt; and are not already in membership_payments.
+   (In the sample the payment was created under a minute before the webhook arrived.)
+5. Decide:
+   - exactly one succeeded candidate whose cents equal paymentData.dueTodayCents (or
+     formTotalCents when dueTodayCents is null) and with nothing refunded: confirm it.
+   - one succeeded candidate with another amount: outcome "amount_differs". Add the review
+     reason "payment_amount_differs", save the paid cents under paymentData.observedPaidCents,
+     set paymentStatus "needs_review".
+   - several succeeded candidates: outcome "several_payments", reason "several_payments",
+     needs_review.
+   - a matching candidate that is refunded in part or in full: outcome "refunded", reason
+     "payment_refunded", needs_review.
+   - none succeeded: outcome "not_found". Nothing changes.
+6. Confirming, in one transaction with the membership row locked:
+   - create the MembershipPayment (source "auto", or "manual" with the staff id when a person
+     asked);
+   - set paymentAmountCents, externalOrderId = the transaction id, stripePaymentIntentId = the
+     chargeId when it starts with "pi_";
+   - set paymentData.confirmedPayment = { transactionId, amountCents, paidAt };
+   - when paymentStatus is "awaiting_payment": set it to "paid" and status ACTIVE. When it is
+     "needs_review": leave both; settling it later finishes the job.
+   A unique violation means another run confirmed it first: outcome "already_confirmed".
+7. Log the membership id, the outcome and counts only.
+
+Settling (from 4.4): when settling ends at "paid", also set the membership's status to ACTIVE,
+in the same transaction. Update its test.
+
+When it runs:
+- After intake creates a household, start confirmPayment without waiting for it, so
+  GoHighLevel's webhook still gets its answer at once. A failure there is only logged.
+- A timed job every 10 minutes, built and switched off the same way as the existing jobs you
+  described, with DISABLE_PAYMENT_CONFIRMATION: households awaiting payment or needing review,
+  with no MembershipPayment, submitted in the last 14 days, oldest first, at most 25 a run, one
+  at a time. Two instances must not run it together.
+- Club admins: POST /api/v1/admin/registrations/:membershipId/check-payment, ADMIN only, club
+  from the token, pilot and full modes. Runs confirmPayment and returns { outcome,
+  paymentStatus }. 404 for another club's membership.
+
+Frontend:
+- Member details for a "ghl_registration" household: "Paid $902.00 on Dec 30" when confirmed.
+  While awaiting payment, a "Check payment" button that shows the outcome in plain words:
+  "Payment found. This household is now active.", "No payment found yet.", "GoHighLevel is not
+  connected for this club. Ask Venderly.", "GoHighLevel could not be reached. Try again."
+- Members page: a confirmed, active household shows as any active member does.
+- Needs review: plain words for the three new reasons, for example "Paid $700.00, but $902.00
+  was due", "More than one payment was found for this sign-up", "This payment was refunded".
+
+Tests, with a stand-in for GoHighLevel built from the sample.
+Unit: the reader (dollars to cents for 902, 49.99 and 0.1; the cents cross-check; an unreadable
+item skipped; that nothing outside the kept list survives).
+Integration, with submittedAt set to 2026-12-31T03:40:30Z: the sample confirms the 902
+household and makes it active; the 932 payment (21 minutes earlier) and the 700 payments (hours
+earlier) are outside the window and ignored; test payments ignored in live mode and live
+ones in test mode; amount differs; two in the window; refunded; failed only; needs_review stays
+inactive until settled, then becomes active; the same transaction cannot confirm a second
+household; not connected; GoHighLevel down changes nothing; the job respects its off switch and
+its limit of 25; check-payment refused for staff and for another club; no test finds an email,
+a card detail or an IP address in the database or the logs.
+Run lint, typecheck, unit and integration tests. Do not commit, push or deploy.
+```
