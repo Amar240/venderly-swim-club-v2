@@ -8,6 +8,7 @@ import { REGISTRATION_ENDPOINT } from "../lib/webhookEventLog";
 import { createWebhookSecret, hashWebhookSecret } from "../lib/webhookSecret";
 import { HttpError } from "../middleware/errorHandler";
 import type { StaffResponse } from "../middleware/jwtAuth";
+import { processRegistrationEvent } from "../services/registrationIntake";
 
 const RESEND_ACTION = "club.admin_invite_resend";
 const RESEND_FAILED_ACTION = "club.admin_invite_resend_failed";
@@ -447,6 +448,43 @@ export const getRegistrationEvent: RequestHandler = async (req, res, next) => {
     });
 
     res.set("Cache-Control", "no-store");
+    res.json({ status: "ok", data: { event } });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/** Runs intake again for a registration that is waiting or failed. */
+export const processRegistrationEventAgain: RequestHandler = async (req, res, next) => {
+  try {
+    const actorStaffId = (res as StaffResponse).locals.staff.id;
+    const { id: clubId, eventId } = clubEventParamsSchema.parse(req.params);
+    const where = { id: eventId, clubId, endpoint: REGISTRATION_ENDPOINT };
+
+    const before = await prisma.webhookEvent.findFirst({ where, select: { status: true } });
+    if (!before) throw new HttpError(404, "REGISTRATION_EVENT_NOT_FOUND", "Registration event was not found");
+    if (before.status === "PROCESSED") {
+      throw new HttpError(409, "REGISTRATION_ALREADY_PROCESSED", "This registration was already processed");
+    }
+
+    const audit = { actorStaffId, targetType: "club", targetId: clubId };
+    // Saved first, so a household is never created without a record of who asked for it.
+    await prisma.platformAuditLog.create({
+      data: { ...audit, action: "club.registration_event.process_started", metadata: { eventId } }
+    });
+    await processRegistrationEvent(eventId);
+
+    const event = await prisma.webhookEvent.findFirst({ where, select: registrationEventSelect });
+    // A second row, because audit rows are never changed. A cleanup can delete the event meanwhile.
+    await prisma.platformAuditLog.create({
+      data: {
+        ...audit,
+        action: "club.registration_event.processed",
+        metadata: { eventId, outcome: event?.status ?? "EVENT_DELETED", reason: event?.errorMessage ?? null }
+      }
+    });
+    if (!event) throw new HttpError(404, "REGISTRATION_EVENT_NOT_FOUND", "Registration event was not found");
+
     res.json({ status: "ok", data: { event } });
   } catch (error) {
     next(error);

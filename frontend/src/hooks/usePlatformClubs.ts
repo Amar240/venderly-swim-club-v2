@@ -9,10 +9,12 @@ import {
   listClubs,
   listRegistrationEvents,
   type PlatformClub,
+  processRegistrationEvent,
   resendAdminInvite,
   setGhlLocationId
 } from "../lib/api";
 import { describePlatformError } from "../lib/apiErrors";
+import { describeRegistrationFailure } from "../lib/registrationFailures";
 
 export const PLATFORM_CLUBS_KEY = ["platform", "clubs"];
 
@@ -40,6 +42,22 @@ export const useRegistrationEvent = (clubId: string, eventId: string) =>
     gcTime: 0, // Forget the family's details as soon as the dialog closes.
     retry: false
   });
+
+export const useProcessRegistrationEvent = (clubId: string) => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (eventId: string) => processRegistrationEvent(clubId, eventId),
+    onSuccess: ({ status, errorMessage }) => {
+      if (status === "PROCESSED") toast.success("Registration processed.");
+      else toast.error(`The registration was not processed. ${describeRegistrationFailure(errorMessage)}`.trim());
+    },
+    onError: (error) => {
+      toast.error(describePlatformError(error));
+    },
+    // The clubs too, because their membership count can change. Their key covers this list.
+    onSettled: () => queryClient.invalidateQueries({ queryKey: PLATFORM_CLUBS_KEY })
+  });
+};
 
 export const useSetGhlLocationId = (clubId: string) => {
   const queryClient = useQueryClient();

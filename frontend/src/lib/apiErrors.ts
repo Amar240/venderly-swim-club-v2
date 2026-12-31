@@ -14,6 +14,9 @@ export const describePlatformError = (error: unknown): string => {
   if (getErrorCode(error) === "REGISTRATION_EVENT_NOT_FOUND") {
     return "It may have been deleted. Close this and reload the page.";
   }
+  if (getErrorCode(error) === "REGISTRATION_ALREADY_PROCESSED") {
+    return "This registration was already processed. Nothing was changed.";
+  }
   if (status === 404) return "We couldn't find that club or admin. Reload the page and try again.";
   if (status === 429) return "This invite was already resent 3 times in the last hour. Try again later.";
   return SERVER_PROBLEM;

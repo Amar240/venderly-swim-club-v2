@@ -49,8 +49,14 @@ const parseSchedule = (text: string): ScheduledPayment[] | null => {
 
 const neededText = z.string().trim().min(1);
 const optionalText = z.unknown().transform((value) => (typeof value === "string" && value.trim() ? value.trim() : null));
-const count = z.string().trim().regex(/^\d{1,3}$/).transform(Number);
-const money = z.string().transform((text, ctx) => {
+/** The captured delivery holds these as text. A JSON number means the same. */
+const textOrNumber = z.union([z.string(), z.number()]).transform((value) => String(value).trim());
+const optionalTextOrNumber = z.unknown().transform((value) => {
+  const read = textOrNumber.safeParse(value);
+  return read.success && read.data ? read.data : null;
+});
+const count = textOrNumber.pipe(z.string().regex(/^\d{1,3}$/).transform(Number));
+const money = textOrNumber.transform((text, ctx) => {
   const cents = parseMoneyToCents(text);
   if (cents !== null) return cents;
   ctx.addIssue({ code: z.ZodIssueCode.custom, message: "Not an amount of money" });
@@ -77,7 +83,7 @@ const deliverySchema = z.object({
   postal_code: optionalText,
   country: optionalText,
   "Payment Plan": optionalText,
-  "Due Today": optionalText,
+  "Due Today": optionalTextOrNumber,
   "Payment Schedule": optionalText
 });
 

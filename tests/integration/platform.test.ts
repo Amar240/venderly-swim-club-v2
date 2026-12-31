@@ -72,7 +72,8 @@ describe("Platform clubs API (integration)", () => {
     ["post", "/clubs/any/admins/any/resend-invite"],
     ["post", "/clubs/any/webhook-secret"],
     ["get", "/clubs/any/registration-events"],
-    ["get", "/clubs/any/registration-events/any"]
+    ["get", "/clubs/any/registration-events/any"],
+    ["post", "/clubs/any/registration-events/any/process"]
   ] as const)("rejects a club admin on %s %s", async (method, path) => {
     const response = await call(method, path, method === "post" ? newClub : undefined, clubAdminToken);
 
@@ -137,7 +138,8 @@ describe("Platform clubs API (integration)", () => {
       await call("post", `/clubs/${internal.id}/admins/${colleague.id}/resend-invite`),
       await call("post", `/clubs/${internal.id}/webhook-secret`),
       await call("get", `/clubs/${internal.id}/registration-events`),
-      await call("get", `/clubs/${internal.id}/registration-events/${event.id}`)
+      await call("get", `/clubs/${internal.id}/registration-events/${event.id}`),
+      await call("post", `/clubs/${internal.id}/registration-events/${event.id}/process`)
     ];
     for (const response of responses) {
       expect(response.status).toBe(404);

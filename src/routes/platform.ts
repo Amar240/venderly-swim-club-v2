@@ -6,6 +6,7 @@ import {
   listClubAdmins,
   listClubs,
   listRegistrationEvents,
+  processRegistrationEventAgain,
   requireCustomerClub,
   resendAdminInvite,
   setWebhookSecret,
@@ -29,3 +30,4 @@ platformRouter.post("/clubs/:id/admins/:staffId/resend-invite", resendAdminInvit
 platformRouter.post("/clubs/:id/webhook-secret", setWebhookSecret);
 platformRouter.get("/clubs/:id/registration-events", listRegistrationEvents);
 platformRouter.get("/clubs/:id/registration-events/:eventId", getRegistrationEvent);
+platformRouter.post("/clubs/:id/registration-events/:eventId/process", processRegistrationEventAgain);

@@ -1,10 +1,11 @@
 import { Download } from "lucide-react";
-import { useState } from "react";
-import { useRegistrationEvent, useRegistrationEvents } from "../hooks/usePlatformClubs";
+import { useRef, useState } from "react";
+import { useProcessRegistrationEvent, useRegistrationEvent, useRegistrationEvents } from "../hooks/usePlatformClubs";
 import type { RegistrationEventListItem, WebhookEventStatus } from "../lib/api";
 import { describePlatformError } from "../lib/apiErrors";
 import { downloadJson } from "../lib/downloadJson";
 import { formatDayTime } from "../lib/formatDay";
+import { describeRegistrationFailure } from "../lib/registrationFailures";
 import { Badge, type BadgeProps } from "./ui/badge";
 import { Button } from "./ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "./ui/dialog";
@@ -66,10 +67,20 @@ const EventRow = ({ clubId, event }: { clubId: string; event: RegistrationEventL
   const [isOpen, setIsOpen] = useState(false);
   const receivedAt = formatDayTime(event.receivedAt);
   const status = STATUS_BADGES[event.status];
+  const viewButton = useRef<HTMLButtonElement>(null);
+  const processAgain = useProcessRegistrationEvent(clubId);
+
+  const handleProcessAgain = () =>
+    processAgain.mutate(event.id, {
+      // "Process again" goes away once it worked, so the keyboard focus needs a new place.
+      onSuccess: (saved) => {
+        if (saved.status === "PROCESSED") viewButton.current?.focus();
+      }
+    });
 
   return (
-    <li className="flex items-center justify-between gap-3 py-2">
-      <div className="min-w-0 space-y-1">
+    <li className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 py-2">
+      <div className="min-w-0 flex-1 basis-48 space-y-1">
         <div className="flex flex-wrap items-center gap-2">
           <time dateTime={event.receivedAt} className="text-sm tabular-nums">
             {receivedAt}
@@ -77,27 +88,41 @@ const EventRow = ({ clubId, event }: { clubId: string; event: RegistrationEventL
           <Badge variant={status.variant}>{status.label}</Badge>
         </div>
         {event.errorMessage ? (
-          <p className="break-words text-support text-muted-foreground">{event.errorMessage}</p>
+          <p className="break-words text-support text-muted-foreground">{describeRegistrationFailure(event.errorMessage)}</p>
         ) : null}
       </div>
-      <Dialog open={isOpen} onOpenChange={setIsOpen}>
-        <DialogTrigger asChild>
-          <Button variant="outline" size="sm" className="shrink-0" aria-label={`View the registration from ${receivedAt}`}>
-            View
+      <div className="flex shrink-0 items-center gap-2">
+        {event.status !== "PROCESSED" ? (
+          <Button
+            variant="outline"
+            size="sm"
+            className="shrink-0"
+            disabled={processAgain.isPending}
+            aria-label={`Process the registration from ${receivedAt} again`}
+            onClick={handleProcessAgain}
+          >
+            {processAgain.isPending ? "Processing…" : "Process again"}
           </Button>
-        </DialogTrigger>
-        <DialogContent
-          className="max-h-dvh grid-cols-[minmax(0,1fr)] overflow-y-auto sm:max-w-2xl"
-          // Without this, Escape would also reach the club panel behind the dialog and close it.
-          onKeyDown={(keyEvent) => keyEvent.stopPropagation()}
-        >
-          <DialogHeader className="pr-8 text-left">
-            <DialogTitle>Registration from {receivedAt}</DialogTitle>
-            <DialogDescription>Contains a family&apos;s personal details. Do not share.</DialogDescription>
-          </DialogHeader>
-          <EventPayload clubId={clubId} eventId={event.id} />
-        </DialogContent>
-      </Dialog>
+        ) : null}
+        <Dialog open={isOpen} onOpenChange={setIsOpen}>
+          <DialogTrigger asChild>
+            <Button ref={viewButton} variant="outline" size="sm" className="shrink-0" aria-label={`View the registration from ${receivedAt}`}>
+              View
+            </Button>
+          </DialogTrigger>
+          <DialogContent
+            className="max-h-dvh grid-cols-[minmax(0,1fr)] overflow-y-auto sm:max-w-2xl"
+            // Without this, Escape would also reach the club panel behind the dialog and close it.
+            onKeyDown={(keyEvent) => keyEvent.stopPropagation()}
+          >
+            <DialogHeader className="pr-8 text-left">
+              <DialogTitle>Registration from {receivedAt}</DialogTitle>
+              <DialogDescription>Contains a family&apos;s personal details. Do not share.</DialogDescription>
+            </DialogHeader>
+            <EventPayload clubId={clubId} eventId={event.id} />
+          </DialogContent>
+        </Dialog>
+      </div>
     </li>
   );
 };

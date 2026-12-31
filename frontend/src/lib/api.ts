@@ -526,6 +526,14 @@ export const getRegistrationEvent = async (clubId: string, eventId: string): Pro
   return response.data.data.event;
 };
 
+/** Tries again to turn a waiting or failed registration into a membership. */
+export const processRegistrationEvent = async (clubId: string, eventId: string): Promise<RegistrationEventListItem> => {
+  const response = await api.post<{ data: { event: RegistrationEventListItem } }>(
+    `/platform/clubs/${clubId}/registration-events/${eventId}/process`
+  );
+  return response.data.data.event;
+};
+
 export const listClubAdmins = async (clubId: string): Promise<ClubAdminListItem[]> => {
   const response = await api.get<{ data: { admins: ClubAdminListItem[] } }>(`/platform/clubs/${clubId}/admins`);
   return response.data.data.admins;

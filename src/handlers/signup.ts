@@ -3,6 +3,7 @@ import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { calculateInitialGuestPasses } from "../lib/guestPasses";
 import { logger } from "../lib/logger";
+import { cleanPhoneNumber } from "../lib/phone";
 import { prisma } from "../lib/prisma";
 import { HttpError } from "../middleware/errorHandler";
 
@@ -90,16 +91,6 @@ type ParsedFamilyMember = {
 type MembershipTier = {
   tier: string;
   maxMembers: number;
-};
-
-export const cleanPhoneNumber = (phone: string | undefined): string | undefined => {
-  if (!phone) {
-    return undefined;
-  }
-
-  const digits = phone.replace(/\D/g, "");
-  const normalized = digits.slice(-10);
-  return normalized.length > 0 ? normalized : undefined;
 };
 
 export const parseAge = (age: unknown): number | undefined => {

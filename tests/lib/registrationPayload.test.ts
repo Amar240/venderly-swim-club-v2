@@ -83,6 +83,33 @@ describe("readRegistration", () => {
     expect(result).toEqual({ unreadableField: "Calculated Total" });
   });
 
+  it("reads JSON numbers the same as text", () => {
+    const numbers = { "Adult Count": 2, "Child Count": 2, "Calculated Total": 902, "Due Today": 902 };
+    expect(read(numbers)).toEqual(read());
+    expect(hashRegistration(read(numbers))).toBe(hashRegistration(read()));
+    expect(read({ "Child Count": 0, "Calculated Total": 902.5, "Due Today": 0.29 })).toMatchObject({
+      childCount: 0,
+      totalCents: 90_250,
+      dueTodayCents: 29
+    });
+  });
+
+  it.each([
+    ["Adult Count", 2.5],
+    ["Child Count", -1],
+    ["Calculated Total", 9.999],
+    ["Calculated Total", -5],
+    ["Calculated Total", 1e21],
+    ["Calculated Total", null],
+    ["Adult Count", true]
+  ])("refuses %s as %j", (field, value) => {
+    expect(readRegistration(registrationDelivery({ [field]: value }))).toEqual({ unreadableField: field });
+  });
+
+  it("marks a Due Today number it cannot read", () => {
+    expect(read({ "Due Today": 9.999 })).toMatchObject({ dueTodayCents: null, paymentTermsUnreadable: true });
+  });
+
   it("reads part owner now from the end of the membership type", () => {
     expect(read({ "Membership Type": "New member, trial year + part owner now" })).toMatchObject({
       typeName: "New member, trial year",

@@ -1,7 +1,7 @@
 import { Prisma } from "@prisma/client";
-import { withMembershipTypes } from "../handlers/clubSettings";
-import { cleanPhoneNumber } from "../handlers/signup";
+import { withMembershipTypes } from "../lib/clubSettings";
 import { logger } from "../lib/logger";
+import { cleanPhoneNumber } from "../lib/phone";
 import {
   findMembershipType,
   type Household,
@@ -14,8 +14,9 @@ import {
 import { prisma } from "../lib/prisma";
 import { type MemberList, type MemberName, readMemberList } from "../lib/registrationMembers";
 import { hashRegistration, readRegistration, type Registration } from "../lib/registrationPayload";
+import { REGISTRATION_ENDPOINT } from "../lib/webhookEventLog";
 
-export type StoredRegistrationEvent = { id: string; clubId: string; receivedAt: Date; rawPayload: unknown };
+type StoredRegistrationEvent = { id: string; clubId: string; receivedAt: Date; rawPayload: unknown };
 
 type IntakeOutcome = { status: "PROCESSED" } | { status: "FAILED"; reason: string };
 type IntakeSettings = PricingRules & { seasonYear: number; childMaxAge: number };
@@ -197,7 +198,10 @@ const settleRepeatedRegistration = (
     if (!membership) return false;
 
     const paymentData = (membership.paymentData ?? {}) as Prisma.JsonObject;
-    if (paymentData.registrationHash !== hashRegistration(registration)) {
+    const submittedAgainEventIds = jsonList(paymentData.submittedAgainEventIds);
+    const isChanged = paymentData.registrationHash !== hashRegistration(registration);
+    // The same event can be processed twice at once, and is then already in the list.
+    if (isChanged && !submittedAgainEventIds.includes(event.id)) {
       const reviewReasons = jsonList(paymentData.reviewReasons);
       await tx.membership.update({
         where: { id: membership.id },
@@ -208,7 +212,7 @@ const settleRepeatedRegistration = (
             reviewReasons: reviewReasons.includes("submitted_again")
               ? reviewReasons
               : [...reviewReasons, "submitted_again"],
-            submittedAgainEventIds: [...jsonList(paymentData.submittedAgainEventIds), event.id]
+            submittedAgainEventIds: [...submittedAgainEventIds, event.id]
           } as Prisma.InputJsonObject
         }
       });
@@ -245,26 +249,41 @@ const runIntake = async (event: StoredRegistrationEvent): Promise<IntakeOutcome>
     : failed("contact_already_in_club");
 };
 
-/** Turns a stored registration into a household. Never throws: what went wrong is kept on the event. */
-export const processRegistrationEvent = async (event: StoredRegistrationEvent): Promise<void> => {
+const loadUnprocessedEvent = async (eventId: string): Promise<StoredRegistrationEvent | null> => {
+  const event = await prisma.webhookEvent.findFirst({
+    where: { id: eventId, endpoint: REGISTRATION_ENDPOINT, status: { not: "PROCESSED" } },
+    select: { id: true, clubId: true, receivedAt: true, rawPayload: true }
+  });
+  return event?.clubId ? { ...event, clubId: event.clubId } : null;
+};
+
+/**
+ * Turns a stored registration into a household. Used when one arrives and when a Venderly admin
+ * processes it again. Does nothing for an event that is already processed.
+ * Never throws: what went wrong is kept on the event, so read the event to learn how it went.
+ */
+export const processRegistrationEvent = async (eventId: string): Promise<void> => {
   let outcome: IntakeOutcome;
   try {
+    const event = await loadUnprocessedEvent(eventId);
+    if (!event) return;
     outcome = await runIntake(event);
   } catch (error) {
     // Only the kind of error: a database message can repeat the family's details.
     const cause = error instanceof Prisma.PrismaClientKnownRequestError ? error.code : error instanceof Error ? error.name : "Unknown";
-    logger.error("Registration processing failed", { eventId: event.id, cause });
+    logger.error("Registration processing failed", { eventId, cause });
     outcome = failed("processing_error");
   }
   if (outcome.status === "PROCESSED") return;
 
   try {
     await prisma.webhookEvent.updateMany({
-      where: { id: event.id },
+      // Another run may have succeeded meanwhile. Its result stands.
+      where: { id: eventId, status: { not: "PROCESSED" } },
       data: { status: "FAILED", errorMessage: outcome.reason, processedAt: new Date() }
     });
-    logger.warn("Registration was not turned into a membership", { eventId: event.id, reason: outcome.reason });
+    logger.warn("Registration was not turned into a membership", { eventId, reason: outcome.reason });
   } catch {
-    logger.error("Could not mark the registration as failed", { eventId: event.id, reason: outcome.reason });
+    logger.error("Could not mark the registration as failed", { eventId, reason: outcome.reason });
   }
 };

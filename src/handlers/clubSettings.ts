@@ -1,7 +1,8 @@
 import type { RequestHandler } from "express";
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
-import { type MembershipType, normalizeTypeName } from "../lib/pricing";
+import { withMembershipTypes } from "../lib/clubSettings";
+import { normalizeTypeName } from "../lib/pricing";
 import { prisma } from "../lib/prisma";
 import { getNewYorkDateTimeParts } from "../lib/timezone";
 import type { StaffResponse } from "../middleware/jwtAuth";
@@ -80,12 +81,6 @@ const pricingSelect = {
   guestPassAdultCents: true,
   guestPassChildCents: true
 } satisfies Prisma.ClubSettingsSelect;
-
-/** The list is only ever written through createPricingSchema, or as [] by the migration. */
-export const withMembershipTypes = <T extends { membershipTypes: Prisma.JsonValue }>(settings: T) => ({
-  ...settings,
-  membershipTypes: settings.membershipTypes as MembershipType[]
-});
 
 /** The saved prices with who saved them last, or null when the club has none yet. */
 const readPricing = async (clubId: string) => {

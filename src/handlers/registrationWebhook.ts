@@ -45,12 +45,11 @@ export const receiveRegistration: RequestHandler = async (req, res, next) => {
     );
     if (!club) throw new HttpError(401, "INVALID_WEBHOOK_SECRET", "Invalid webhook secret");
 
-    const rawPayload = toJsonPayload(req.body);
-    const { id, receivedAt } = await prisma.webhookEvent.create({
-      data: { clubId: club.id, endpoint: REGISTRATION_ENDPOINT, rawPayload, status: "RECEIVED" },
-      select: { id: true, receivedAt: true }
+    const { id } = await prisma.webhookEvent.create({
+      data: { clubId: club.id, endpoint: REGISTRATION_ENDPOINT, rawPayload: toJsonPayload(req.body), status: "RECEIVED" },
+      select: { id: true }
     });
-    await processRegistrationEvent({ id, clubId: club.id, receivedAt, rawPayload });
+    await processRegistrationEvent(id);
 
     res.status(202).json({ status: "ok", data: { received: true } });
   } catch (error) {
