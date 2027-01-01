@@ -143,6 +143,10 @@ Run lint, typecheck, unit and integration tests. Do not commit, push or deploy.
 
 ## Prompt 10.2 — Bring the member site into this repository and serve it (after 10.1)
 
+Built 2027-01-01 from my-graylyn-preview at commit 347c778 (782 unit and 646 integration tests
+reported passing; diff reviewed). Later changes to the preview must be brought into
+member-site/ by hand, or made there directly.
+
 ```
 Read CLAUDE.md and the top of docs/build/STEP10_MEMBER_SITE_PROMPTS.md first, then src/app.ts
 and the build scripts in package.json, and V3_PILOT_DEPLOYMENT.md for the build command the
@@ -230,8 +234,8 @@ Before writing code, open HighLevel's documentation for "Send a new message"
 scope it needs, and what it returns. Wait for my reply before building.
 
 Sending.
-- A member email can go out two ways, chosen per club by a new environment variable
-  MEMBER_EMAIL_VIA: "ghl" sends through the club's own GoHighLevel account with the stored
+- A member email can go out two ways, chosen for the whole server by a new environment
+  variable MEMBER_EMAIL_VIA: "ghl" sends through the club's own GoHighLevel account with the stored
   token (type "Email", the household's contact id, a subject and HTML); "ses" uses the existing
   mailer. Default "ghl".
 - GoHighLevel client: add sendEmailToContact(contactId, subject, html). Same timeout, retry and
@@ -250,8 +254,8 @@ undo or delay the confirmation: do it after the transaction, and a failure is re
 retried by the timed payment job (at most 3 tries).
 
 Asking again. This route takes no link, so mount it before the link check that guards the
-other member routes, with no-store like them. POST /api/v1/member/recover { email }: always answers 204 after the same short
-delay, whatever the email. When the email is the payer's email of exactly one household in a
+other member routes, with no-store like them. POST /api/v1/member/recover { email }: always
+answers 204 after the same short delay, whatever the email. When the email is the payer's email of exactly one household in a
 club, that household gets a "link_requested" email with its current link. At most 3 per
 household per day and 10 per address per hour, using the existing limits.
 
@@ -261,7 +265,13 @@ in the club panel, which shows how many households are waiting first. After that
 keeps up by itself. In test payment mode the button says so.
 
 For the office: the member details show "Welcome email: sent Jan 1" or "not sent yet" with a
-"Send again" action for admins.
+"Send again" action for admins. When a send failed, say why in plain words. The likely one is
+that the club's GoHighLevel token may not send messages: name the permission to add
+("conversations/message.write") in the Venderly admin's club panel, not on the family's page.
+
+One wording fix in member-site/src/pages/GraylynClubPages.tsx: the waitlist answer ends "You'll
+still need to complete registration when it opens." Registration is open, so end it at
+"complete registration."
 
 Tests with a stand-in for GoHighLevel: one welcome per household however it becomes active; a
 failed send is retried and never blocks activation; recover gives the same answer for known and
