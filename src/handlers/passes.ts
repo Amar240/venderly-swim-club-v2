@@ -29,8 +29,8 @@ const tooManyLookups = (): HttpError =>
     "Too many passes were not found. Search for the member by name, or wait 15 minutes and try again."
   );
 
-/** Runs before every pass route. A pass is a way in, so no answer that holds one may be kept by a browser. */
-export const preparePassRoute: RequestHandler = (_req, res, next) => {
+/** For routes that answer with a way in, which no browser may keep. `purpose` completes "not set up for …". */
+export const prepareSecretRoute = (purpose: string): RequestHandler => (_req, res, next) => {
   res.set("Cache-Control", "no-store");
   next(
     isIntegrationKeyUsable()
@@ -38,10 +38,13 @@ export const preparePassRoute: RequestHandler = (_req, res, next) => {
       : new HttpError(
           503,
           "INTEGRATIONS_NOT_CONFIGURED",
-          "This server is not set up for passes yet. Ask Venderly to set the encryption key."
+          `This server is not set up for ${purpose} yet. Ask Venderly to set the encryption key.`
         )
   );
 };
+
+/** Runs before every pass route. */
+export const preparePassRoute = prepareSecretRoute("passes");
 
 export const listPasses: RequestHandler = async (req, res, next) => {
   try {

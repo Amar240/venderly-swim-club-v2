@@ -183,3 +183,21 @@ export const describeGuestPassError = (error: unknown): string => {
       return SERVER_PROBLEM;
   }
 };
+
+/** Says why a household's member site link could not be copied or replaced, and what to do next. */
+export const describeSiteLinkError = (error: unknown): string => {
+  if (getStatus(error) === undefined) return UNREACHABLE;
+  switch (getErrorCode(error)) {
+    case "INTEGRATIONS_NOT_CONFIGURED":
+    case "MEMBER_SITE_NOT_CONFIGURED":
+      return "Member site links are not set up on this server yet. Ask Venderly to turn them on.";
+    case "HOUSEHOLD_LINK_UNREADABLE":
+      return "The saved link can no longer be read. Replace the link, then send the family the new one.";
+    case "MEMBERSHIP_NOT_FOUND":
+      return "This household is no longer here. Close this and search for the household again.";
+    case "ADMIN_REQUIRED":
+      return "Only a club admin can copy or replace this link. Ask a club admin to do this.";
+    default:
+      return SERVER_PROBLEM;
+  }
+};

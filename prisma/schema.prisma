@@ -55,6 +55,7 @@ model Club {
   membershipPayments MembershipPayment[]
   personPasses       PersonPass[]
   guestPasses        GuestPass[]
+  householdLinks     HouseholdLink[]
 
   @@map("clubs")
 }
@@ -188,6 +189,7 @@ model Membership {
   guestPassPurchases     GuestPassPurchase[]
   guestPasses            GuestPass[]
   payments               MembershipPayment[]
+  householdLink          HouseholdLink?
 
   @@unique([clubId, membershipCode])
   @@unique([clubId, externalMembershipId])
@@ -276,6 +278,26 @@ model PersonPass {
 
   @@index([clubId])
   @@map("person_passes")
+}
+
+/// A household's private link to the member site. Replacing it writes a new token into the same row.
+model HouseholdLink {
+  id           String     @id @default(uuid())
+  clubId       String     @map("club_id")
+  membershipId String     @unique @map("membership_id")
+  /// SHA-256 of the token, for look-ups. The token itself is sealed by src/lib/secretBox.ts.
+  tokenHash    String     @unique @map("token_hash")
+  ciphertext   String
+  iv           String
+  authTag      String     @map("auth_tag")
+  keyVersion   Int        @map("key_version")
+  createdAt    DateTime   @default(now()) @map("created_at")
+  replacedAt   DateTime?  @map("replaced_at")
+  club         Club       @relation(fields: [clubId], references: [id], onDelete: Cascade)
+  membership   Membership @relation(fields: [membershipId], references: [id], onDelete: Cascade)
+
+  @@index([clubId])
+  @@map("household_links")
 }
 
 model CheckinEvent {
@@ -373,14 +395,16 @@ model WebhookEvent {
 model MemberEditLog {
   id           String   @id @default(uuid())
   clubId       String   @map("club_id")
-  staffId      String   @map("staff_id")
+  /// "staff" or "family": see src/lib/editLog.ts. The database refuses "staff" without a staff id, and "family" with one.
+  changedBy    String   @default("staff") @map("changed_by")
+  staffId      String?  @map("staff_id")
   targetType   String   @map("target_type")
   personId     String?  @map("person_id")
   membershipId String?  @map("membership_id")
   targetLabel  String   @map("target_label")
   changes      Json
   createdAt    DateTime @default(now()) @map("created_at")
-  staff        Staff    @relation(fields: [staffId], references: [id])
+  staff        Staff?   @relation(fields: [staffId], references: [id], onDelete: Restrict)
 
   @@index([clubId, createdAt])
   @@map("member_edit_logs")

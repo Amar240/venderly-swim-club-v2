@@ -43,6 +43,7 @@ import { GuestPassBar } from "./GuestPassBar";
 import { GuestSteppers } from "./GuestSteppers";
 import { HouseholdGuestPasses } from "./HouseholdGuestPasses";
 import { HouseholdPasses } from "./HouseholdPasses";
+import { MemberSiteLink } from "./MemberSiteLink";
 import { RegistrationPayment } from "./RegistrationPayment";
 import { StatusDot } from "./StatusDot";
 import { Badge } from "./ui/badge";
@@ -455,6 +456,14 @@ const HouseholdSheetBody = ({ member, clickedPersonId }: { member: MemberDetail;
           key={member.membership.membershipId}
           membership={member.membership}
           canCheck={isAdmin}
+        />
+      ) : null}
+
+      {isAdmin && member.membership.source === "ghl_registration" ? (
+        <MemberSiteLink
+          key={`link-${member.membership.membershipId}`}
+          membershipId={member.membership.membershipId}
+          householdName={`${accountHolder.lastName} Family`}
         />
       ) : null}
 

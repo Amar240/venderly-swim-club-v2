@@ -16,6 +16,7 @@ import { type MemberList, type MemberName, readMemberList } from "../lib/registr
 import { hashRegistration, readRegistration, type Registration } from "../lib/registrationPayload";
 import { getNewYorkDateTimeParts } from "../lib/timezone";
 import { REGISTRATION_ENDPOINT } from "../lib/webhookEventLog";
+import { prepareHouseholdLink } from "./householdLinks";
 import { confirmPaymentInBackground } from "./paymentConfirmation";
 
 type StoredRegistrationEvent = { id: string; clubId: string; receivedAt: Date; rawPayload: unknown };
@@ -180,9 +181,12 @@ const createHousehold = async (
       select: { id: true }
     });
 
-    // One at a time, because the member details list people in the order they were created.
-    for (const person of listPeople(registration, members)) {
-      await tx.person.create({ data: { ...person, clubId: event.clubId, membershipId: membership.id } });
+    // A millisecond apart, because every list shows people in the order they were created.
+    const firstCreatedAt = Date.now();
+    for (const [index, person] of listPeople(registration, members).entries()) {
+      await tx.person.create({
+        data: { ...person, clubId: event.clubId, membershipId: membership.id, createdAt: new Date(firstCreatedAt + index) }
+      });
     }
     await markProcessed(tx, event);
     logger.info("Registration became a membership", {
@@ -257,6 +261,8 @@ const runIntake = async (event: StoredRegistrationEvent): Promise<IntakeOutcome>
   if (await settleRepeatedRegistration(event, registration, seasonYear)) return PROCESSED;
   try {
     const membershipId = await createHousehold(event, registration, settings, seasonYear);
+    // After the household is saved, so a problem with the link cannot undo it.
+    await prepareHouseholdLink({ clubId: event.clubId, membershipId });
     // Not awaited, so GoHighLevel's webhook gets its answer at once.
     void confirmPaymentInBackground(membershipId);
     return PROCESSED;

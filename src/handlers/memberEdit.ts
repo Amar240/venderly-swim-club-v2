@@ -110,7 +110,7 @@ export const computeFieldChanges = (
 const fullName = (person: { firstName: string; lastName: string }): string =>
   `${person.firstName} ${person.lastName}`.trim();
 
-const householdLabel = (persons: Array<{ firstName: string; lastName: string; isPrimary: boolean }>): string => {
+export const householdLabel = (persons: Array<{ firstName: string; lastName: string; isPrimary: boolean }>): string => {
   const primary = persons.find((person) => person.isPrimary) ?? persons[0];
   const lastName = primary?.lastName?.trim();
 

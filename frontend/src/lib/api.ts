@@ -325,10 +325,12 @@ export interface ActivityEvent {
 export interface EditActivityEvent {
   id: string;
   createdAt: string;
+  changedBy: "staff" | "family";
+  /** Null for a change the family made itself. */
   staff: {
     id: string;
     name: string;
-  };
+  } | null;
   targetType: string;
   targetLabel: string;
   changes: Record<string, unknown>;
@@ -724,6 +726,14 @@ export const replacePass = async (personId: string): Promise<PersonPass> => {
   const response = await api.post<{ data: PersonPass }>(`/admin/persons/${personId}/pass/replace`);
   return response.data.data;
 };
+
+export const fetchSiteLink = async (membershipId: string): Promise<string> => {
+  const response = await api.get<{ data: { url: string } }>(`/admin/memberships/${membershipId}/site-link`);
+  return response.data.data.url;
+};
+
+export const postReplaceSiteLink = (membershipId: string) =>
+  api.post(`/admin/memberships/${membershipId}/site-link/replace`);
 
 export const lookUpPass = async (code: string): Promise<ScannedHousehold> => {
   const response = await api.post<{ data: ScannedHousehold }>("/dashboard/pass/lookup", { code });

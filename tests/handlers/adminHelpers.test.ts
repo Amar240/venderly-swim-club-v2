@@ -101,8 +101,18 @@ describe("serializeEditActivityEvents", () => {
           createdAt: new Date("2026-06-03T12:00:00Z"),
           targetType: "person",
           targetLabel: "Kelly Oldis",
+          changedBy: "staff",
           staff: { id: "staff_1", name: "Admin" },
           changes: { age: { from: "40", to: "41" } }
+        },
+        {
+          id: "edit_2",
+          createdAt: new Date("2026-06-03T13:00:00Z"),
+          targetType: "person",
+          targetLabel: "Kelly Oldis",
+          changedBy: "family",
+          staff: null,
+          changes: { phone: { from: null, to: "3025550100" } }
         }
       ])
     ).toEqual([
@@ -111,8 +121,18 @@ describe("serializeEditActivityEvents", () => {
         createdAt: "2026-06-03T12:00:00.000Z",
         targetType: "person",
         targetLabel: "Kelly Oldis",
+        changedBy: "staff",
         staff: { id: "staff_1", name: "Admin" },
         changes: { age: { from: "40", to: "41" } }
+      },
+      {
+        id: "edit_2",
+        createdAt: "2026-06-03T13:00:00.000Z",
+        targetType: "person",
+        targetLabel: "Kelly Oldis",
+        changedBy: "family",
+        staff: null,
+        changes: { phone: { from: null, to: "3025550100" } }
       }
     ]);
   });

@@ -73,8 +73,8 @@ type GuestPassPurchaseRow = {
 
 type EditLogRow = {
   createdAt: Date;
-  staffId: string;
-  staff: { id: string; name: string };
+  staffId: string | null;
+  staff: { id: string; name: string } | null;
 };
 
 type ReportWindow = {
@@ -542,7 +542,9 @@ export const buildStaffActivity = (
   }
 
   for (const edit of editLogs) {
-    const row = ensureStaff(edit.staffId, edit.staff.name);
+    // A family's own change is not staff work.
+    if (!edit.staff) continue;
+    const row = ensureStaff(edit.staff.id, edit.staff.name);
     row.edits += 1;
   }
 

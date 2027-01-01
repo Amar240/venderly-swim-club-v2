@@ -133,7 +133,7 @@ export const AdminActivity = () => {
     <main className="mx-auto max-w-6xl p-4 md:p-6">
       <div>
         <h1 className="text-3xl font-bold text-brand-navy">Activity Log</h1>
-        <p className="mt-1 text-sm text-slate-500">Manual check-ins, sign-outs, and member edits by staff.</p>
+        <p className="mt-1 text-sm text-slate-500">Manual check-ins and sign-outs by staff, and member edits by staff or the family.</p>
       </div>
 
       <div className="mt-6 inline-flex rounded-lg border border-brand-border bg-white p-1">
@@ -274,7 +274,7 @@ export const AdminActivity = () => {
                 formattedEditRows.map((event) => (
                   <TableRow key={event.id}>
                     <TableCell className="font-medium text-brand-navy">{event.time}</TableCell>
-                    <TableCell>{event.staff.name}</TableCell>
+                    <TableCell>{event.changedBy === "family" ? "The family" : event.staff?.name}</TableCell>
                     <TableCell>
                       <Badge
                         className={

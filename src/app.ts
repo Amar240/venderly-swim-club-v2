@@ -3,6 +3,7 @@ import express from "express";
 import helmet from "helmet";
 import path from "path";
 import { errorHandler, notFoundHandler } from "./middleware/errorHandler";
+import { noStore } from "./middleware/memberAuth";
 import { createRoutes } from "./routes";
 
 export const createApp = (appMode = process.env.APP_MODE): express.Express => {
@@ -33,6 +34,8 @@ export const createApp = (appMode = process.env.APP_MODE): express.Express => {
     })
   );
   app.use(cors({ origin: corsOrigin === "*" ? true : corsOrigin }));
+  // Before the body is read, so that even the answer to an unreadable one is not kept.
+  app.use("/api/v1/member", noStore);
   app.use(express.json({ limit: "1mb" }));
 
   app.use(createRoutes(appMode));

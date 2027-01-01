@@ -96,13 +96,16 @@ type MemberEditLogRecord = {
   targetType: string;
   targetLabel: string;
   changes: Prisma.JsonValue;
-  staff: { id: string; name: string };
+  changedBy: string;
+  staff: { id: string; name: string } | null;
 };
 
 export type AdminEditActivityEvent = {
   id: string;
   createdAt: string;
-  staff: { id: string; name: string };
+  // "staff" or "family". A family's change has no staff member.
+  changedBy: string;
+  staff: { id: string; name: string } | null;
   targetType: string;
   targetLabel: string;
   changes: Prisma.JsonValue;
@@ -163,6 +166,7 @@ export const serializeEditActivityEvents = (events: MemberEditLogRecord[]): Admi
   events.map((event) => ({
     id: event.id,
     createdAt: event.createdAt.toISOString(),
+    changedBy: event.changedBy,
     staff: event.staff,
     targetType: event.targetType,
     targetLabel: event.targetLabel,
@@ -421,6 +425,7 @@ export const listEditActivity: RequestHandler = async (req, res, next) => {
         targetType: true,
         targetLabel: true,
         changes: true,
+        changedBy: true,
         staff: {
           select: {
             id: true,

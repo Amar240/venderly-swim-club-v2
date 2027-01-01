@@ -14,12 +14,15 @@ import {
 } from "../handlers/adminWebhooks";
 import { getPricingSettings, savePricingSettings } from "../handlers/clubSettings";
 import { grantPasses, voidPass } from "../handlers/guestPasses";
-import { listPasses, preparePassRoute, replacePersonPass } from "../handlers/passes";
+import { getSiteLink, replaceSiteLink } from "../handlers/householdLink";
+import { listPasses, preparePassRoute, prepareSecretRoute, replacePersonPass } from "../handlers/passes";
 import { checkRegistrationPayment, listRegistrationsToReview, settleRegistration } from "../handlers/registrationReview";
 import { adminAuth } from "../middleware/adminAuth";
 import { blockInternalClubStaffChanges } from "../middleware/internalClubGuard";
 import { jwtAuth } from "../middleware/jwtAuth";
 import { blockDemoFeature } from "../middleware/demoFeatureGuard";
+
+const prepareSiteLinkRoute = prepareSecretRoute("member site links");
 
 /**
  * The club admin routes for both full and pilot mode, so the two cannot drift apart.
@@ -39,6 +42,8 @@ export const createAdminRouter = ({ hostsManyClubs }: { hostsManyClubs: boolean 
   router.post("/registrations/:membershipId/check-payment", checkRegistrationPayment);
   router.get("/memberships/:membershipId/passes", preparePassRoute, listPasses);
   router.post("/persons/:personId/pass/replace", preparePassRoute, replacePersonPass);
+  router.get("/memberships/:membershipId/site-link", prepareSiteLinkRoute, getSiteLink);
+  router.post("/memberships/:membershipId/site-link/replace", prepareSiteLinkRoute, replaceSiteLink);
   router.post("/memberships/:membershipId/guest-passes", grantPasses);
   router.post("/guest-passes/:id/void", voidPass);
 

@@ -7,6 +7,7 @@ import { membersRouter, membershipsRouter } from "./apiV1";
 import { demoRouter } from "./demo";
 import { demoAdminSessionRouter } from "./demoAdminSession";
 import { dashboardRouter } from "./dashboard";
+import { memberRouter } from "./member";
 import { reportsRouter } from "./reports";
 import { platformRouter } from "./platform";
 import { registrationWebhookRouter } from "./registrationWebhook";
@@ -41,6 +42,7 @@ export const createRoutes = (appMode = process.env.APP_MODE): Router => {
     pilotApi.use("/demo", demoAdminSessionRouter, demoRouter);
     pilotApi.use("/auth", authRouter);
     pilotApi.use("/dashboard", dashboardRouter);
+    pilotApi.use("/member", memberRouter);
     pilotApi.use("/members", membersRouter);
     pilotApi.use("/memberships", membershipsRouter);
     pilotApi.use("/reports", reportsRouter);
@@ -59,6 +61,7 @@ export const createRoutes = (appMode = process.env.APP_MODE): Router => {
   router.get("/signed-up", signedUpHandler);
 
   router.use("/api/v1/platform", platformRouter);
+  router.use("/api/v1/member", memberRouter);
   router.use("/api/v1", apiV1Router);
   // First, because webhooksRouter checks the global secret on every path under /webhooks.
   router.use("/webhooks", registrationWebhookRouter);

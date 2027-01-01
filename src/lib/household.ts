@@ -1,5 +1,5 @@
 /** Households that signed up through the registration form, whose people were listed as adults, children and babysitters. */
-const REGISTRATION_SOURCE = "ghl_registration";
+export const REGISTRATION_SOURCE = "ghl_registration";
 
 export type MemberKind = "adult" | "child" | "babysitter";
 export type EntryRefusal = "Awaiting payment" | "Needs review by the office" | "Membership not active";
