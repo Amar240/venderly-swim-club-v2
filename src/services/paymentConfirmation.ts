@@ -7,6 +7,7 @@ import { getAcceptablePayment, type PaymentReviewReason, readPaymentState } from
 import { prisma } from "../lib/prisma";
 import { HttpError } from "../middleware/errorHandler";
 import { connectClub } from "./ghlConnection";
+import { sendWelcomeEmailInBackground } from "./memberEmails";
 
 export type ConfirmationOutcome =
   | "confirmed"
@@ -233,6 +234,8 @@ const runConfirmation = async (
 export const confirmPayment = async (membershipId: string, by: RequestedBy): Promise<ConfirmationOutcome> => {
   const { outcome, counts } = await runConfirmation(membershipId, by);
   logger.info("Payment checked", { membershipId, outcome, ...counts });
+  // Not awaited, so the email cannot hold up or undo the confirmation. Nothing is sent while a review is open.
+  if (outcome === "confirmed") void sendWelcomeEmailInBackground(membershipId);
   return outcome;
 };
 

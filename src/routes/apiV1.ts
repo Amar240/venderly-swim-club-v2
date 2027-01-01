@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { z } from "zod";
-import { usesSinglePasses } from "../lib/household";
+import { REGISTRATION_SOURCE, usesSinglePasses } from "../lib/household";
 import { needsPaymentHelp, readPaymentState } from "../lib/paymentReview";
 import { prisma } from "../lib/prisma";
 import { getNewYorkTodayBounds } from "../lib/timezone";
@@ -17,6 +17,7 @@ import {
   updatePerson
 } from "../handlers/memberEdit";
 import { listGuestPasses } from "../services/guestPasses";
+import { readWelcomeEmail } from "../services/memberEmails";
 import { createAdminRouter } from "./admin";
 import { authRouter } from "./auth";
 import { dashboardRouter } from "./dashboard";
@@ -400,6 +401,10 @@ membersRouter.get("/:id", async (req, res, next) => {
     const guestPasses = usesSinglePasses(person.membership.source)
       ? await listGuestPasses({ clubId, membershipId: person.membership.id })
       : null;
+    const welcomeEmail =
+      person.membership.source === REGISTRATION_SOURCE
+        ? await readWelcomeEmail({ clubId, membershipId: person.membership.id })
+        : null;
     const guestPassesUsedToday = guestsUsedTodayAgg._sum.numGuests ?? 0;
 
     res.json({
@@ -445,7 +450,9 @@ membersRouter.get("/:id", async (req, res, next) => {
           currentGuestsInPool,
           guestPassesUsedToday,
           // Null for a household whose passes are not adult or child passes.
-          guestPasses
+          guestPasses,
+          // Null for a household that did not come from the registration form.
+          welcomeEmail
         },
         family: person.membership.persons
           .filter((familyMember) => familyMember.status === "ACTIVE")

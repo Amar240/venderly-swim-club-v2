@@ -15,6 +15,7 @@ import {
   recheckObservedPayment,
   recordPayment
 } from "../services/paymentConfirmation";
+import { sendWelcomeEmailInBackground } from "../services/memberEmails";
 
 const NEEDS_REVIEW = "needs_review";
 const NOTE_MESSAGE = "Write a note of 1 to 500 characters that says how you settled this.";
@@ -131,7 +132,7 @@ export const settleRegistration: RequestHandler = async (req, res, next) => {
     const key = { id: membershipId, clubId };
     const accepted = acceptPayment ? await readPaymentToAccept(key) : null;
 
-    const paymentStatus = await prisma.$transaction(async (tx) => {
+    const { paymentStatus, becameActive } = await prisma.$transaction(async (tx) => {
       // Locked, so two admins, or an admin and a new delivery, take turns.
       await lockMembership(tx, key);
       const membership = await tx.membership.findFirst({
@@ -175,8 +176,9 @@ export const settleRegistration: RequestHandler = async (req, res, next) => {
           }
         }
       });
-      return settledStatus;
+      return { paymentStatus: settledStatus, becameActive: isPaid && membership.status !== "ACTIVE" };
     });
+    if (becameActive) void sendWelcomeEmailInBackground(membershipId);
 
     res.json({ status: "ok", data: { membershipId, paymentStatus } });
   } catch (error) {

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import { useReplaceSiteLink, useSiteLink } from "../hooks/useSiteLink";
 import { describeSiteLinkError } from "../lib/apiErrors";
@@ -20,7 +20,11 @@ const copyWhenReady = async (link: Promise<string>): Promise<void> => {
 };
 
 /** A registered household's private link to the member site, to copy or replace. For club admins. */
-export const MemberSiteLink = ({ membershipId, householdName }: MemberSiteLinkProps) => {
+export const MemberSiteLink = ({
+  membershipId,
+  householdName,
+  children
+}: MemberSiteLinkProps & { children?: ReactNode }) => {
   const siteLink = useSiteLink();
   const [isReplacing, setIsReplacing] = useState(false);
   /** Shown only when the browser refused to copy. */
@@ -54,6 +58,7 @@ export const MemberSiteLink = ({ membershipId, householdName }: MemberSiteLinkPr
           Replace link
         </Button>
       </div>
+      {children}
       {siteLink.isError ? (
         <p role="alert" className="text-sm text-destructive">
           {describeSiteLinkError(siteLink.error)}

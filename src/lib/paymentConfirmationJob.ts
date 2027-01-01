@@ -1,4 +1,5 @@
 import cron from "node-cron";
+import { sendDueWelcomeEmails } from "../services/memberEmails";
 import { confirmPaymentInBackground } from "../services/paymentConfirmation";
 import { GHL_PROVIDER } from "./ghlToken";
 import { runWithJobLock } from "./jobLock";
@@ -10,7 +11,7 @@ const CONFIRMATION_CRON = "*/10 * * * *"; // Every 10 minutes
 const CONFIRMATION_TIME_ZONE = "America/New_York";
 const MAX_PER_RUN = 25;
 const MAX_AGE_MS = 14 * 24 * 60 * 60 * 1000;
-// No new household is started after 5 minutes. One takes under a minute at worst, so the work
+// No new household is started after 5 minutes, in either step. One takes under a minute at worst, so the work
 // ends well before the 8 minutes that jobLock.ts holds the lock.
 const START_LIMIT_MS = 5 * 60_000;
 
@@ -34,8 +35,7 @@ const listWaitingMemberships = (now: number) =>
     select: { id: true }
   });
 
-const confirmWaitingPayments = async (): Promise<void> => {
-  const startedAt = Date.now();
+const confirmWaitingPayments = async (startedAt: number): Promise<void> => {
   const memberships = await listWaitingMemberships(startedAt);
   let checked = 0;
   for (const { id } of memberships) {
@@ -46,9 +46,15 @@ const confirmWaitingPayments = async (): Promise<void> => {
   logger.info("Payment confirmation completed", { checked, waiting: memberships.length });
 };
 
+const runSteps = async (): Promise<void> => {
+  const startedAt = Date.now();
+  await confirmWaitingPayments(startedAt);
+  await sendDueWelcomeEmails(startedAt + START_LIMIT_MS);
+};
+
 export const runPaymentConfirmationJob = async (): Promise<void> => {
   try {
-    await runWithJobLock("paymentConfirmation", "Payment confirmation", confirmWaitingPayments);
+    await runWithJobLock("paymentConfirmation", "Payment confirmation", runSteps);
   } catch (error) {
     // Only the kind of error: a database message can repeat the family's details.
     logger.error("Payment confirmation failed", { cause: error instanceof Error ? error.name : "Unknown" });

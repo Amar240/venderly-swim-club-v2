@@ -162,6 +162,64 @@ describe("GoHighLevel client", () => {
     expect(wait.mock.calls).toEqual([[500], [1000]]);
   });
 
+  describe("sending an email to a contact", () => {
+    const html = '<a href="https://members.example.com/my-graylyn#SMH1.secret">Open</a>';
+    const sendEmail = () => client().sendEmailToContact("contact123", "Welcome", html);
+
+    afterEach(() => {
+      const log = logLines.join("\n");
+      for (const detail of ["contact123", "Welcome", "SMH1.secret", "message-1"]) expect(log).not.toContain(detail);
+    });
+
+    it("posts the documented fields without an address, and returns the message id", async () => {
+      fetchMock.mockResolvedValue(
+        new Response(JSON.stringify({ conversationId: "conversation-1", messageId: "message-1" }), { status: 201 })
+      );
+
+      await expect(sendEmail()).resolves.toBe("message-1");
+
+      const [url, init] = fetchMock.mock.calls[0] ?? [];
+      expect(url).toBe("https://services.leadconnectorhq.com/conversations/messages");
+      expect(init?.method).toBe("POST");
+      expect(new Headers(init?.headers).get("Content-Type")).toBe("application/json");
+      expect(new Headers(init?.headers).get("Version")).toBe("2021-07-28");
+      expect(JSON.parse(String(init?.body))).toEqual({ type: "Email", contactId: "contact123", subject: "Welcome", html });
+    });
+
+    it.each(["not json", JSON.stringify({ messageId: 7 }), "null"])(
+      "counts an accepted email as sent although the answer is %j",
+      async (body) => {
+        fetchMock.mockResolvedValue(new Response(body, { status: 201 }));
+        await expect(sendEmail()).resolves.toBeNull();
+      }
+    );
+
+    it("tries again at once only after a 429", async () => {
+      fetchMock.mockResolvedValueOnce(answer(429)).mockResolvedValueOnce(answer(201));
+      await expect(sendEmail()).resolves.toBeNull();
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+    });
+
+    it.each([
+      [500, "unavailable"],
+      [503, "unavailable"],
+      [401, "unauthorized"],
+      [403, "missing_scope"],
+      [400, "bad_response"],
+      [422, "bad_response"]
+    ])("does not repeat a %i, because the email may have gone out", async (status, name) => {
+      fetchMock.mockResolvedValue(answer(status));
+      await expect(sendEmail()).rejects.toMatchObject({ name });
+      expect(fetchMock).toHaveBeenCalledOnce();
+    });
+
+    it("does not repeat a timeout", async () => {
+      fetchMock.mockRejectedValue(new DOMException("Timed out", "TimeoutError"));
+      await expect(sendEmail()).rejects.toMatchObject({ name: "unavailable" });
+      expect(fetchMock).toHaveBeenCalledOnce();
+    });
+  });
+
   it.each([
     [401, "unauthorized"],
     [403, "missing_scope"],

@@ -15,6 +15,7 @@ import {
   updateClub
 } from "../handlers/platform";
 import { getTeam, inviteToTeam, removeFromTeam, resendInviteToTeam } from "../handlers/platformTeam";
+import { getWelcomeEmails, setContactEmail, startWelcomeEmails } from "../handlers/welcomeEmails";
 import { jwtAuth } from "../middleware/jwtAuth";
 import { platformAuth } from "../middleware/platformAuth";
 
@@ -41,6 +42,9 @@ platformRouter.put("/clubs/:id/ghl-token", setGhlToken);
 platformRouter.delete("/clubs/:id/ghl-token", removeGhlToken);
 platformRouter.post("/clubs/:id/ghl-token/test", testGhlToken);
 platformRouter.post("/clubs/:id/ghl-token/sample-transactions", sampleTransactions);
+platformRouter.put("/clubs/:id/contact-email", setContactEmail);
+platformRouter.get("/clubs/:id/welcome-emails", getWelcomeEmails);
+platformRouter.post("/clubs/:id/welcome-emails/start", startWelcomeEmails);
 platformRouter.get("/clubs/:id/registration-events", listRegistrationEvents);
 platformRouter.get("/clubs/:id/registration-events/:eventId", getRegistrationEvent);
 platformRouter.post("/clubs/:id/registration-events/:eventId/process", processRegistrationEventAgain);

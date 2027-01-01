@@ -42,6 +42,10 @@ model Club {
   isActive           Boolean             @default(true) @map("is_active")
   /// The Venderly team's own club. Never shown or treated as a customer.
   isInternal         Boolean             @default(false) @map("is_internal")
+  /// Where families can ask the club a question. Shown in the emails they get.
+  contactEmail       String?             @map("contact_email")
+  /// When a Venderly admin last pressed "Send welcome emails". Empty until the first time.
+  welcomeEmailsStartedAt DateTime?       @map("welcome_emails_started_at")
   createdAt          DateTime            @default(now()) @map("created_at")
   updatedAt          DateTime            @updatedAt @map("updated_at")
   staff              Staff[]
@@ -56,6 +60,7 @@ model Club {
   personPasses       PersonPass[]
   guestPasses        GuestPass[]
   householdLinks     HouseholdLink[]
+  memberEmails       MemberEmail[]
 
   @@map("clubs")
 }
@@ -190,6 +195,7 @@ model Membership {
   guestPasses            GuestPass[]
   payments               MembershipPayment[]
   householdLink          HouseholdLink?
+  memberEmails           MemberEmail[]
 
   @@unique([clubId, membershipCode])
   @@unique([clubId, externalMembershipId])
@@ -298,6 +304,30 @@ model HouseholdLink {
 
   @@index([clubId])
   @@map("household_links")
+}
+
+/// One try to email a family. Never holds an address or a link.
+model MemberEmail {
+  id           String     @id @default(uuid())
+  clubId       String     @map("club_id")
+  membershipId String     @map("membership_id")
+  /// "welcome" or "link_requested".
+  kind         String
+  /// "ghl" or "ses": see MEMBER_EMAIL_VIA.
+  via          String
+  /// "sent" means that the service accepted it, not that it was delivered. Otherwise "failed".
+  status       String
+  /// Why it failed: see src/lib/memberEmailRules.ts.
+  error        String?
+  /// GoHighLevel's id, to find the email in the contact's conversation.
+  messageId    String?    @map("message_id")
+  createdAt    DateTime   @default(now()) @map("created_at")
+  club         Club       @relation(fields: [clubId], references: [id], onDelete: Cascade)
+  membership   Membership @relation(fields: [membershipId], references: [id], onDelete: Cascade)
+
+  @@index([clubId, createdAt])
+  @@index([membershipId, kind, createdAt])
+  @@map("member_emails")
 }
 
 model CheckinEvent {

@@ -10,6 +10,7 @@ import { GhlConnection } from "./GhlConnection";
 import { InviteAdminForm } from "./InviteAdminForm";
 import { RemoveClubAdmin } from "./RemoveClubAdmin";
 import { RegistrationEvents } from "./RegistrationEvents";
+import { WelcomeEmails } from "./WelcomeEmails";
 import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
 import { Card } from "./ui/card";
@@ -120,6 +121,7 @@ const ClubDetails = ({
     </section>
 
     <GhlConnection key={club.id} club={club} />
+    <WelcomeEmails key={`welcome-${club.id}`} clubId={club.id} />
     <RegistrationEvents key={`registrations-${club.id}`} clubId={club.id} />
 
     <section className="mt-5 border-t border-hairline pt-4">

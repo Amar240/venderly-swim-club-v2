@@ -5,6 +5,7 @@ import {
   type ClubAdmin,
   createWebhookSecret,
   fetchTestPayments,
+  fetchWelcomeProgress,
   getRegistrationEvent,
   listClubAdmins,
   listClubs,
@@ -14,9 +15,12 @@ import {
   removeClubAdmin,
   removeGhlToken,
   resendAdminInvite,
+  setContactEmail,
   setGhlLocationId,
   setGhlToken,
-  testGhlToken
+  startWelcomeEmails,
+  testGhlToken,
+  type WelcomeEmailProgress
 } from "../lib/api";
 import { describePlatformError } from "../lib/apiErrors";
 import { describeRegistrationFailure } from "../lib/registrationFailures";
@@ -124,6 +128,33 @@ export const useFetchTestPayments = (clubId: string) =>
     mutationFn: (contactId: string) => fetchTestPayments(clubId, contactId),
     gcTime: 0 // Forget the payments as soon as the dialog closes.
   });
+
+const welcomeEmailsKey = (clubId: string) => [...PLATFORM_CLUBS_KEY, clubId, "welcome-emails"];
+
+export const useWelcomeEmails = (clubId: string) =>
+  useQuery({ queryKey: welcomeEmailsKey(clubId), queryFn: () => fetchWelcomeProgress(clubId) });
+
+export const useStartWelcomeEmails = (clubId: string) => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () => startWelcomeEmails(clubId),
+    onSuccess: (progress) => {
+      queryClient.setQueryData<WelcomeEmailProgress>(welcomeEmailsKey(clubId), progress);
+      toast.success("The welcome emails will start going out within 10 minutes.");
+    }
+  });
+};
+
+export const useSetContactEmail = (clubId: string) => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (contactEmail: string | null) => setContactEmail(clubId, contactEmail),
+    onSuccess: (progress) => {
+      queryClient.setQueryData<WelcomeEmailProgress>(welcomeEmailsKey(clubId), progress);
+      toast.success(progress.contactEmail ? "Contact email saved." : "Contact email removed.");
+    }
+  });
+};
 
 export const useRemoveClubAdmin = (clubId: string) => {
   const queryClient = useQueryClient();

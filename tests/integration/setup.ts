@@ -30,3 +30,7 @@ process.env.LOGIN_CODE_SECRET = "test-login-code-secret";
 process.env.AUTH_DEV_ECHO_CODES = "false";
 // Blank, so a developer's own .env can never make a test send a real email.
 process.env.SES_FROM_ADDRESS = "";
+// Blank, so a confirmed payment sends no welcome email except in the tests that are about it.
+process.env.MEMBER_SITE_URL = "";
+process.env.DASHBOARD_URL = "";
+delete process.env.MEMBER_EMAIL_VIA;

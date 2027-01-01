@@ -63,7 +63,7 @@ function Membership({ destination }: { destination: Destination }) {
         <p>Yes. New and returning families will use the same registration form. Have each swimmer’s name, age and contact details ready, along with an emergency contact.</p>
       </Disclosure>
       <Disclosure title="Does joining the waitlist reserve a membership?">
-        <p>The waitlist gives the club your contact information. You’ll still need to complete registration when it opens.</p>
+        <p>The waitlist gives the club your contact information. You’ll still need to complete registration.</p>
       </Disclosure>
       <Disclosure title="Where are my passes and receipts?">
         <p>Open your personal My Graylyn link. Choose Gate passes for each member’s QR code. Use the wave menu for My household and Payments &amp; receipts.</p>

@@ -1,4 +1,5 @@
 import { setTimeout as sleep } from "node:timers/promises";
+import { z } from "zod";
 import { logger } from "./logger";
 
 const BASE_URL = "https://services.leadconnectorhq.com";
@@ -34,7 +35,18 @@ export type GhlClient = {
   checkFormSubmissions: (locationId: string) => Promise<void>;
   /** One contact's newest payments, as GoHighLevel sent them. They can be live and can hold personal details. */
   listTransactionsForContact: (locationId: string, contactId: string) => Promise<unknown>;
+  /** Emails a contact from the club's own address. Resolves once GoHighLevel accepts it, with its message id if it gave one. */
+  sendEmailToContact: (contactId: string, subject: string, html: string) => Promise<string | null>;
 };
+
+type GhlRequest = {
+  query?: Record<string, string>;
+  /** Sent as JSON. Such a request is a POST. */
+  body?: Record<string, string>;
+  retriedErrors?: GhlErrorName[];
+};
+
+const sentMessageSchema = z.object({ messageId: z.string().min(1).max(200) });
 
 const nameError = (status: number): GhlErrorName => {
   if (status === 401) return "unauthorized";
@@ -63,14 +75,23 @@ export const createGhlClient = ({ token, fetch, wait = sleep }: GhlClientOptions
   };
 
   /** Resolves with a successful answer, its body still unread. */
-  const send = async (path: string, query: Record<string, string>): Promise<Response> => {
-    const url = `${BASE_URL}${path}?${new URLSearchParams(query).toString()}`;
+  const send = async (
+    path: string,
+    { query, body, retriedErrors = ["rate_limited", "unavailable"] }: GhlRequest
+  ): Promise<Response> => {
+    const url = `${BASE_URL}${path}${query ? `?${new URLSearchParams(query).toString()}` : ""}`;
 
     for (let attempt = 1; ; attempt += 1) {
       let response: Response;
       try {
         response = await fetch(url, {
-          headers: { Accept: "application/json", Authorization: `Bearer ${token}`, Version: API_VERSION },
+          headers: {
+            Accept: "application/json",
+            Authorization: `Bearer ${token}`,
+            Version: API_VERSION,
+            ...(body ? { "Content-Type": "application/json" } : {})
+          },
+          ...(body ? { method: "POST", body: JSON.stringify(body) } : {}),
           redirect: "manual",
           signal: AbortSignal.timeout(TIMEOUT_MS)
         });
@@ -82,19 +103,18 @@ export const createGhlClient = ({ token, fetch, wait = sleep }: GhlClientOptions
 
       const error = nameError(response.status);
       const waitMs = readRetryAfterMs(response) ?? FIRST_BACKOFF_MS * 2 ** (attempt - 1);
-      const canRetry = error === "rate_limited" || error === "unavailable";
-      if (!canRetry || attempt === MAX_TRIES || waitMs > MAX_WAIT_MS) throw fail(error, path, response.status);
+      if (!retriedErrors.includes(error) || attempt === MAX_TRIES || waitMs > MAX_WAIT_MS) throw fail(error, path, response.status);
       await wait(waitMs);
     }
   };
 
   /** Reads the status only. The body can hold families' details, so it is thrown away unread. */
   const check = async (path: string, query: Record<string, string>): Promise<void> => {
-    await discardBody(await send(path, query));
+    await discardBody(await send(path, { query }));
   };
 
   const read = async (path: string, query: Record<string, string>): Promise<unknown> => {
-    const response = await send(path, query);
+    const response = await send(path, { query });
     try {
       return await response.json();
     } catch (error) {
@@ -108,6 +128,16 @@ export const createGhlClient = ({ token, fetch, wait = sleep }: GhlClientOptions
       check("/payments/transactions", { altId: locationId, altType: "location", limit: "1" }),
     checkFormSubmissions: (locationId) => check("/forms/submissions", { locationId, limit: "1" }),
     listTransactionsForContact: (locationId, contactId) =>
-      read("/payments/transactions", { altId: locationId, altType: "location", contactId, limit: "50" })
+      read("/payments/transactions", { altId: locationId, altType: "location", contactId, limit: "50" }),
+    sendEmailToContact: async (contactId, subject, html) => {
+      const response = await send("/conversations/messages", {
+        body: { type: "Email", contactId, subject, html },
+        // After any other failure the email may have gone out already, so the caller decides when to try again.
+        retriedErrors: ["rate_limited"]
+      });
+      // GoHighLevel accepted the email, so an answer that cannot be read must not count as a failure.
+      const answer: unknown = await response.json().catch(() => null);
+      return sentMessageSchema.safeParse(answer).data?.messageId ?? null;
+    }
   };
 };

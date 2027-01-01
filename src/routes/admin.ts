@@ -12,6 +12,7 @@ import {
   createListWebhookEvents,
   replayWebhookEventHandler
 } from "../handlers/adminWebhooks";
+import { resendWelcomeEmail } from "../handlers/welcomeEmails";
 import { getPricingSettings, savePricingSettings } from "../handlers/clubSettings";
 import { grantPasses, voidPass } from "../handlers/guestPasses";
 import { getSiteLink, replaceSiteLink } from "../handlers/householdLink";
@@ -44,6 +45,7 @@ export const createAdminRouter = ({ hostsManyClubs }: { hostsManyClubs: boolean 
   router.post("/persons/:personId/pass/replace", preparePassRoute, replacePersonPass);
   router.get("/memberships/:membershipId/site-link", prepareSiteLinkRoute, getSiteLink);
   router.post("/memberships/:membershipId/site-link/replace", prepareSiteLinkRoute, replaceSiteLink);
+  router.post("/memberships/:membershipId/welcome-email", resendWelcomeEmail);
   router.post("/memberships/:membershipId/guest-passes", grantPasses);
   router.post("/guest-passes/:id/void", voidPass);
 

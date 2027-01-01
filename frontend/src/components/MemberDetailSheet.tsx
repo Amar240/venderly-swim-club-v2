@@ -44,6 +44,7 @@ import { GuestSteppers } from "./GuestSteppers";
 import { HouseholdGuestPasses } from "./HouseholdGuestPasses";
 import { HouseholdPasses } from "./HouseholdPasses";
 import { MemberSiteLink } from "./MemberSiteLink";
+import { WelcomeEmailStatus } from "./WelcomeEmailStatus";
 import { RegistrationPayment } from "./RegistrationPayment";
 import { StatusDot } from "./StatusDot";
 import { Badge } from "./ui/badge";
@@ -205,6 +206,15 @@ const HouseholdSheetBody = ({ member, clickedPersonId }: { member: MemberDetail;
   const { reduced } = useMotion();
   const { staff } = useAuth();
   const isAdmin = staff?.role === "ADMIN";
+  const welcomeEmail = member.membership.welcomeEmail ? (
+    <WelcomeEmailStatus
+      key={`welcome-${member.membership.membershipId}`}
+      membershipId={member.membership.membershipId}
+      isActive={member.membership.status === "ACTIVE"}
+      welcomeEmail={member.membership.welcomeEmail}
+      canSend={isAdmin}
+    />
+  ) : null;
   const manualCheckin = useManualCheckin();
   const manualSignout = useManualSignout();
   const householdCheckin = useHouseholdCheckin();
@@ -464,8 +474,12 @@ const HouseholdSheetBody = ({ member, clickedPersonId }: { member: MemberDetail;
           key={`link-${member.membership.membershipId}`}
           membershipId={member.membership.membershipId}
           householdName={`${accountHolder.lastName} Family`}
-        />
-      ) : null}
+        >
+          {welcomeEmail}
+        </MemberSiteLink>
+      ) : (
+        welcomeEmail
+      )}
 
       {guestPasses ? (
         <>

@@ -4,10 +4,11 @@ import { HttpError } from "../middleware/errorHandler";
 import { logger } from "./logger";
 import { prisma } from "./prisma";
 
-const WINDOW_MS = 15 * 60 * 1000;
+const MINUTE_MS = 60 * 1000;
+const WINDOW_MS = 15 * MINUTE_MS;
 
 /**
- * How many attempts each address, club or account gets every 15 minutes.
+ * How many attempts each address, club or account gets every 15 minutes, or in the window below.
  * Counts live in the database, so a restart or a second server cannot reset them.
  */
 const MAX_ATTEMPTS = {
@@ -24,10 +25,18 @@ const MAX_ATTEMPTS = {
   "webhook.ip_location": 30,
   // Per staff member, because every tablet at a club shares one address.
   "pass_lookup.staff": 60,
-  "member_link.ip": 30
+  "member_link.ip": 30,
+  "member_recover.ip": 10,
+  "member_recover.household": 3
 } as const;
 
 type LimitScope = keyof typeof MAX_ATTEMPTS;
+
+const LONGER_WINDOWS_MS: Partial<Record<LimitScope, number>> = {
+  "member_recover.ip": 60 * MINUTE_MS,
+  "member_recover.household": 24 * 60 * MINUTE_MS
+};
+
 export type LimitKey = { scope: LimitScope; key: string };
 type Reservation = { scope: LimitScope; keyHash: string; resetsAt: Date };
 
@@ -42,7 +51,7 @@ const reserveOne = async ({ scope, key }: LimitKey): Promise<Reservation | null>
   const now = new Date();
   const rows = await prisma.$queryRaw<{ resets_at: Date }[]>`
     INSERT INTO sign_in_limits AS saved (scope, key_hash, count, resets_at)
-    VALUES (${scope}, ${keyHash}, 1, ${new Date(now.getTime() + WINDOW_MS)})
+    VALUES (${scope}, ${keyHash}, 1, ${new Date(now.getTime() + (LONGER_WINDOWS_MS[scope] ?? WINDOW_MS))})
     ON CONFLICT (scope, key_hash) DO UPDATE SET
       count = CASE WHEN saved.resets_at <= ${now} THEN 1 ELSE saved.count + 1 END,
       resets_at = CASE WHEN saved.resets_at <= ${now} THEN EXCLUDED.resets_at ELSE saved.resets_at END

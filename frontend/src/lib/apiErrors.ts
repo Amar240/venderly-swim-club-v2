@@ -24,6 +24,8 @@ export const describePlatformError = (error: unknown): string => {
   const status = axios.isAxiosError(error) ? error.response?.status : undefined;
   if (status === undefined) return UNREACHABLE;
   if (status === 403) return "Your account can no longer manage clubs. Sign out, then sign in again.";
+  if (getErrorCode(error) === "CONTACT_EMAIL_NOT_SET") return "Set the club's contact email first, then try again.";
+  if (status === 400 && getErrorCode(error) === "VALIDATION_ERROR") return "Check what you entered, then try again.";
   const ghlTokenError = GHL_TOKEN_ERRORS[getErrorCode(error) ?? ""];
   if (ghlTokenError) return ghlTokenError;
   if (getErrorCode(error) === "REGISTRATION_EVENT_NOT_FOUND") {
@@ -197,6 +199,23 @@ export const describeSiteLinkError = (error: unknown): string => {
       return "This household is no longer here. Close this and search for the household again.";
     case "ADMIN_REQUIRED":
       return "Only a club admin can copy or replace this link. Ask a club admin to do this.";
+    default:
+      return SERVER_PROBLEM;
+  }
+};
+
+/** Says why the welcome email was not sent again, and what to do next. */
+export const describeWelcomeEmailError = (error: unknown): string => {
+  if (getStatus(error) === undefined) return UNREACHABLE;
+  switch (getErrorCode(error)) {
+    case "WELCOME_EMAIL_BEING_SENT":
+      return "This email is being sent now. Wait a minute, then reload the page.";
+    case "MEMBERSHIP_NOT_ACTIVE":
+      return "This membership is not active, so nothing was sent. Confirm the payment first.";
+    case "MEMBERSHIP_NOT_FOUND":
+      return "This household is no longer here. Close this and search for the household again.";
+    case "ADMIN_REQUIRED":
+      return "Only a club admin can send this email. Ask a club admin to do this.";
     default:
       return SERVER_PROBLEM;
   }

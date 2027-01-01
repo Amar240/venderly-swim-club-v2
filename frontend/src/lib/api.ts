@@ -229,6 +229,14 @@ export interface MemberHistoryEvent {
   source: string;
 }
 
+export interface WelcomeEmail {
+  state: "not_sent" | "sending" | "sent" | "failed";
+  sentAt: string | null;
+  /** Why the newest try failed: see lib/welcomeEmail.ts. */
+  error: string | null;
+  willTryAgain: boolean;
+}
+
 export interface MemberDetail {
   personId: string;
   firstName: string;
@@ -273,6 +281,8 @@ export interface MemberDetail {
     guestPassesUsedToday: number;
     /** Null for a household whose passes are not adult or child passes. */
     guestPasses: GuestPass[] | null;
+    /** Null for a household that did not come from the registration form. */
+    welcomeEmail: WelcomeEmail | null;
   };
   family: MemberDetailFamilyMember[];
   history: MemberHistoryEvent[];
@@ -574,6 +584,37 @@ export const testGhlToken = async (clubId: string): Promise<GhlTokenTest> => {
   return response.data.data;
 };
 
+export interface WelcomeEmailProgress {
+  contactEmail: string | null;
+  /** Households that get nothing until someone presses "Send welcome emails". */
+  waiting: number;
+  /** Households whose tries all failed. */
+  stopped: number;
+  /** Households the timed job takes care of by itself. */
+  due: number;
+  /** Why the club's newest email failed, or null when it was sent. */
+  lastError: string | null;
+  isTestMode: boolean;
+}
+
+export const fetchWelcomeProgress = async (clubId: string): Promise<WelcomeEmailProgress> => {
+  const response = await api.get<{ data: WelcomeEmailProgress }>(`/platform/clubs/${clubId}/welcome-emails`);
+  return response.data.data;
+};
+
+export const startWelcomeEmails = async (clubId: string): Promise<WelcomeEmailProgress> => {
+  const response = await api.post<{ data: WelcomeEmailProgress }>(`/platform/clubs/${clubId}/welcome-emails/start`);
+  return response.data.data;
+};
+
+/** Null removes it. */
+export const setContactEmail = async (clubId: string, contactEmail: string | null): Promise<WelcomeEmailProgress> => {
+  const response = await api.put<{ data: WelcomeEmailProgress }>(`/platform/clubs/${clubId}/contact-email`, {
+    contactEmail
+  });
+  return response.data.data;
+};
+
 export interface RegistrationEventListItem {
   id: string;
   receivedAt: string;
@@ -734,6 +775,11 @@ export const fetchSiteLink = async (membershipId: string): Promise<string> => {
 
 export const postReplaceSiteLink = (membershipId: string) =>
   api.post(`/admin/memberships/${membershipId}/site-link/replace`);
+
+export const sendWelcomeEmail = async (membershipId: string): Promise<WelcomeEmail> => {
+  const response = await api.post<{ data: WelcomeEmail }>(`/admin/memberships/${membershipId}/welcome-email`);
+  return response.data.data;
+};
 
 export const lookUpPass = async (code: string): Promise<ScannedHousehold> => {
   const response = await api.post<{ data: ScannedHousehold }>("/dashboard/pass/lookup", { code });
