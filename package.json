@@ -5,8 +5,9 @@
   "main": "dist/server.js",
   "scripts": {
     "dev": "ts-node-dev --respawn src/server.ts",
-    "build": "cd frontend && npm run build && cd .. && tsc",
-    "build:full": "cd frontend && npm run build && cd .. && tsc && npm run typecheck:scripts",
+    "build": "npm run build:member-site && cd frontend && npm run build && cd .. && tsc",
+    "build:member-site": "cd member-site && npm ci --include=dev && npm run build",
+    "build:full": "npm run build:member-site && cd frontend && npm run build && cd .. && tsc && npm run typecheck:scripts",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",

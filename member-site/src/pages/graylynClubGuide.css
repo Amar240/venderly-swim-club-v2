@@ -1,0 +1,106 @@
+.graylyn-club-guide {
+  --club-ink: #173a37;
+  color: var(--club-ink);
+  background: #f5f1e5;
+}
+.graylyn-club-photo {
+  position: relative;
+  display: flex;
+  align-items: end;
+  justify-content: end;
+  margin: 0;
+  min-height: clamp(14rem, 34vw, 30rem);
+  padding: var(--gutter);
+  isolation: isolate;
+  overflow: hidden;
+  color: #fff9e9;
+  background: #183c38;
+}
+.graylyn-club-photo > div {
+  position: absolute;
+  z-index: -1;
+  inset: -9% 0;
+  background: linear-gradient(0deg, #0c2c2dab, transparent 55%), url("../assets/graylyn-pool.jpg") 80% 47% / cover no-repeat;
+}
+.graylyn-club-photo figcaption {
+  display: flex;
+  align-items: center;
+  gap: .6rem;
+  padding: .5rem .8rem;
+  border: 1px solid #fff9e991;
+  border-radius: 100vw;
+  background: #102d2c88;
+  font-size: .77rem;
+}
+.graylyn-club-main {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, .85fr);
+  align-items: start;
+  gap: clamp(1.8rem, 5vw, 5rem);
+  padding: clamp(2.3rem, 6vw, 6rem) var(--gutter);
+}
+.graylyn-club-main h2 {
+  font: 400 clamp(2.75rem, 7.4vw, 7rem)/.86 var(--pool-display);
+  letter-spacing: -.056em;
+  margin: .18em 0 .25em;
+}
+.graylyn-club-directions, .graylyn-club-review-link {
+  display: inline-flex;
+  align-items: center;
+  gap: .48rem;
+  width: fit-content;
+  margin-top: .85rem;
+  text-decoration: underline;
+  text-underline-offset: .23em;
+}
+.graylyn-club-directions {
+  min-height: 2.75rem;
+  padding: .55rem .8rem;
+  border: 1px solid #173a3770;
+  border-radius: 2rem;
+  transition: color .2s, background-color .2s;
+  font-weight: 700;
+  font-size: .86rem;
+  text-decoration: none;
+}
+.graylyn-club-directions:hover { background: var(--club-ink); color: #fff9e9; }
+.graylyn-club-actions {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .85rem;
+}
+.graylyn-club-actions a {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: .85rem;
+  padding: 1rem;
+  border: 1px solid #173a374d;
+  border-radius: .4rem;
+  transition: background-color .25s, transform .25s;
+}
+.graylyn-club-actions a:hover { background: #e7edcf; transform: translateY(-.2rem); }
+.graylyn-club-actions strong { display: block; font-size: 1rem; }
+.graylyn-club-actions span { font-size: .8rem; }
+@media (max-width: 650px) {
+  .graylyn-club-main, .graylyn-club-actions { grid-template-columns: minmax(0, 1fr); }
+}
+.graylyn-review-scene {
+  min-height: calc(100svh - var(--pool-bar-height));
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: clamp(1.65rem, 5vw, 5rem) var(--gutter);
+  background: radial-gradient(ellipse at 50% 55%, #e8eece, #c5d9c5);
+  color: #163b35;
+  text-align: center;
+}
+.graylyn-review-heading .my-graylyn-meta { justify-content: center; }
+.graylyn-review-heading h2 {
+  margin: .22em 0 .3em;
+  font: 400 clamp(2.55rem, 7vw, 6.1rem)/.94 var(--pool-display);
+  letter-spacing: -.055em;
+}

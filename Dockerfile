@@ -15,6 +15,14 @@ FROM frontend-deps AS frontend-build
 COPY frontend/ ./
 RUN npm run build
 
+FROM base AS member-site-build
+ENV NODE_ENV=development
+WORKDIR /app/member-site
+COPY member-site/package*.json ./
+RUN npm ci
+COPY member-site/ ./
+RUN npm run build
+
 FROM base AS backend-deps
 ENV NODE_ENV=development
 WORKDIR /app
@@ -38,6 +46,7 @@ COPY --from=builder /app/package.json ./package.json
 COPY --from=builder /app/prisma ./prisma
 COPY --from=builder /app/dist ./dist
 COPY --from=builder /app/frontend/dist ./frontend/dist
+COPY --from=member-site-build /app/member-site/dist ./member-site/dist
 COPY assets ./assets
 EXPOSE 3000
 CMD ["sh", "-c", "npx prisma migrate deploy && node dist/server.js"]

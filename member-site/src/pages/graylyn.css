@@ -1,0 +1,146 @@
+.graylyn {
+  --paper: #f7f6f0;
+  --ink: #183332;
+  --teal: #08464b;
+  --rule: #d1d8ce;
+  --lime: #e7f2a0;
+  --gutter: clamp(1.15rem, 5vw, 5rem);
+  min-height: 100svh;
+  background: var(--paper);
+  color: var(--ink);
+  font: 1rem/1.5 "Avenir Next", Avenir, system-ui, sans-serif;
+}
+.graylyn-deck {
+  background: linear-gradient(90deg, #102e2ff2 0%, #102e2fc4 32%, #102e2f26 75%),
+    url("../assets/graylyn-pool.jpg") 58% 54% / cover no-repeat, #144347;
+  color: #fffdf5;
+}
+.graylyn-deck-inner {
+  max-width: 92rem;
+  min-height: clamp(25rem, 58vh, 41rem);
+  margin: auto;
+  padding: 1.55rem var(--gutter) clamp(2rem, 7vh, 5rem);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 2.6rem;
+}
+.graylyn-deck[data-compact="true"] .graylyn-deck-inner { min-height: auto; padding-bottom: 1.55rem; }
+.graylyn-deck[data-compact="true"] .graylyn-deck-inner > div:not(.graylyn-season) { display: none; }
+.graylyn-season { display: flex; align-items: center; gap: .7rem; font-weight: 680; }
+.graylyn-season svg { color: var(--lime); }
+.graylyn-deck h1 {
+  font: 500 clamp(4rem, 8vw, 8rem)/.85 "Iowan Old Style", Georgia, serif;
+  letter-spacing: -.073em;
+  margin: .6rem 0 1.6rem;
+}
+.graylyn-year { color: #e1efdf; font-size: .77rem; font-weight: 740; letter-spacing: .16em; text-transform: uppercase; }
+.graylyn-start { display: inline-flex; align-items: center; gap: 1rem; padding: .8rem 1rem; color: var(--ink); background: var(--lime); font-weight: 730; }
+.graylyn-start:hover { background: #f2fac1; }
+.graylyn-progress { border-bottom: 1px solid var(--rule); background: #e9eee5; }
+.graylyn-progress-inner { max-width: 92rem; padding: .85rem var(--gutter); margin: auto; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .45rem 1rem; }
+.graylyn-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: .35rem 1.65rem; }
+.graylyn-steps li { display: flex; align-items: center; gap: .35rem; color: #46625d; font-size: .86rem; }
+.graylyn-steps li span { display: grid; place-items: center; width: 1.45rem; height: 1.45rem; }
+.graylyn-steps li[aria-current] { font-weight: 780; color: var(--teal); }
+.graylyn-steps li[aria-current] span { color: white; background: var(--teal); border-radius: 50%; }
+.graylyn-test { font-size: .79rem; color: #45605b; }
+.graylyn-content { padding: clamp(1.65rem, 4vw, 3.5rem) var(--gutter); max-width: 92rem; margin: auto; }
+.graylyn-form-wrap { width: min(100%, 45rem); margin: auto; }
+.graylyn-form-wrap[data-household="true"] { width: 100%; display: grid; grid-template-columns: minmax(0, 1fr) minmax(16.5rem, 24rem); column-gap: clamp(1.5rem, 5vw, 5rem); align-items: start; }
+.graylyn-header, .graylyn-footer, .graylyn-error { grid-column: 1 / -1; }
+.graylyn-header { margin-bottom: 1.65rem; }
+.graylyn-header :is(h1, h2) { font: 500 clamp(2.45rem, 4.6vw, 4.7rem)/1.08 "Iowan Old Style", Georgia, serif; letter-spacing: -.055em; scroll-margin-top: 1.25rem; }
+.graylyn-summary { position: sticky; top: 1rem; align-self: start; padding: 1.4rem; background: #edf0e6; border-top: 3px solid var(--teal); min-width: 0; }
+.graylyn-summary h3 { font: 500 1.85rem/1.16 "Iowan Old Style", Georgia, serif; letter-spacing: -.025em; }
+.graylyn-summary dl, .graylyn-estimate { display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: .45rem 1rem; }
+.graylyn-summary dl { margin: 1rem 0; font-size: .9rem; }
+.graylyn-summary dd { text-align: right; }
+.graylyn-estimate { border-top: 1px solid #a4b4a5; padding-top: .65rem; font-weight: 670; }
+.graylyn-estimate strong { font-size: 1.35rem; }
+.graylyn-summary p { font-size: .87rem; margin: .35rem 0 0; }
+.graylyn-summary .graylyn-primary { margin-top: 1rem; }
+.graylyn-mobile-total { display: none; }
+.graylyn-section { display: grid; gap: 1rem; padding: 0 0 1.65rem; margin: 0 0 1.6rem; border: 0; border-bottom: 1px solid var(--rule); min-width: 0; }
+.graylyn-section h3, .graylyn-section > legend { font-size: 1.16rem; font-weight: 750; }
+.graylyn-section > legend { margin-bottom: .65rem; }
+.graylyn-section p { font-size: .95rem; color: #3d5952; overflow-wrap: anywhere; }
+.graylyn-row { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: .5rem; }
+.graylyn-person { min-width: 0; position: relative; margin: 0; border: 1px solid var(--rule); padding: .65rem 1rem 1rem; background: #fbfaf5; }
+.graylyn-person legend { padding: 0 .45rem; font-size: .86rem; font-weight: 750; }
+.graylyn-person:has(.graylyn-remove) { padding-top: 1.65rem; }
+.graylyn-remove { position: absolute; top: -.7rem; right: .75rem; background: #fbfaf5; padding: 0 .3rem; min-height: 1.5rem; }
+.graylyn-add { display: inline-flex; align-items: center; gap: .45rem; min-height: 2.65rem; border: 1px solid #84988c; padding: .45rem .75rem; font-weight: 680; color: var(--teal); }
+.graylyn-add:hover { background: #e9eee5; }
+.graylyn-add[aria-disabled="true"] { cursor: default; opacity: .55; }
+.graylyn-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .8rem 1rem; }
+.graylyn .graylyn-shared-address { display: flex; align-items: center; gap: .55rem; margin-top: .85rem; }
+.graylyn-member-address { border: 0; border-top: 1px solid var(--rule); padding: .75rem 0 0; margin: .75rem 0 0; min-width: 0; }
+.graylyn-member-address > .graylyn-fields { margin-top: .75rem; }
+.graylyn label { display: grid; gap: .35rem; font-size: .85rem; font-weight: 650; }
+.graylyn input:not([type="checkbox"], [type="range"]), .graylyn select {
+  width: 100%; min-height: 2.75rem; border: 1px solid #84988c; padding: .5rem .65rem; background: #fffdf7;
+  color: var(--ink); font-size: 1rem; font-weight: 450; border-radius: 0;
+}
+.graylyn input[type="checkbox"] { width: 1.1rem; height: 1.1rem; accent-color: var(--teal); }
+.graylyn .graylyn-option { display: flex; align-items: center; gap: .5rem; border: 1px solid var(--rule); padding: .7rem .8rem; }
+.graylyn-option strong { margin-left: auto; }
+.graylyn-primary { display: flex; align-items: center; justify-content: space-between; gap: 1rem; width: 100%; padding: .8rem 1rem; min-height: 3.15rem; background: var(--teal); color: var(--paper); font-weight: 700; text-align: left; }
+.graylyn-primary:hover { background: #0a5158; }
+.graylyn-link { display: inline-flex; width: fit-content; align-items: center; gap: .5rem; text-decoration: underline; text-underline-offset: 3px; font-weight: 650; font-size: .88rem; }
+.graylyn button:disabled { cursor: wait; opacity: .62; }
+.graylyn :focus-visible { outline: 2px solid #a14a25; outline-offset: 3px; }
+.graylyn-ticket { border-block: 1px dashed #81978d; padding: 1.3rem; background: #e9ede0; }
+.graylyn-ticket h3 { font: 500 1.65rem/1.2 Georgia, serif; margin-bottom: .9rem; }
+.graylyn-ticket dl { display: grid; grid-template-columns: 1fr auto; gap: .4rem 1rem; }
+.graylyn-ticket dd { text-align: right; }
+.graylyn-ticket ul { list-style: none; padding: .8rem 0 0; margin: .9rem 0 0; border-top: 1px solid var(--rule); }
+.graylyn-ticket li { display: flex; justify-content: space-between; gap: 1rem; }
+.graylyn-footer { margin-top: 1.75rem; font-size: .85rem; }
+.graylyn-footer a { text-decoration: underline; text-underline-offset: 3px; }
+.graylyn-error { border-left: 3px solid #a63f29; background: #f9e3d7; padding: .7rem .85rem; margin-bottom: 1rem; }
+.graylyn-mail { display: flex; gap: .7rem; align-items: flex-start; }
+.graylyn-mail svg { flex-shrink: 0; margin-top: .15rem; }
+.graylyn-preview { border: 1px solid var(--rule); padding: .7rem .9rem; }
+.graylyn-preview summary { cursor: pointer; font-weight: 650; }
+.graylyn-preview strong { display: block; margin-top: .8rem; }
+.graylyn-preview p { white-space: pre-wrap; }
+.graylyn-loading { padding: 2rem; }
+.graylyn-review-details { display: grid; grid-template-columns: minmax(7.5rem, auto) 1fr; gap: .55rem 1rem; font-size: .94rem; }
+.graylyn-review-details dd { overflow-wrap: anywhere; }
+.graylyn-portal-roster { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--rule); }
+.graylyn-portal-roster li { padding: .8rem 0; border-bottom: 1px solid var(--rule); }
+.graylyn-qr-button { display: inline-flex; align-items: center; width: fit-content; gap: .45rem; padding: .6rem .75rem; color: #123232; background: #e7f2a0; font-weight: 700; }
+.graylyn-qr-button:hover { background: #f2fac1; }
+.graylyn-pass-dialog { width: min(calc(100% - 2rem), 25rem); background: #f7f6f0; border-top: 4px solid #08464b; max-height: 95svh; overflow: auto; }
+.graylyn-pass-dialog img { display: block; margin: auto; max-width: 100%; height: auto; }
+.graylyn-guest-store form, .graylyn-portal-help form { display: grid; gap: .8rem; }
+.graylyn-portal-help { max-width: 38rem; }
+.graylyn-guest-store li .graylyn-qr-button { margin-top: .35rem; }
+@media (max-width: 760px) {
+  .graylyn-deck { background-position: center, 63% center; }
+  .graylyn-deck-inner { min-height: 22rem; gap: 2.15rem; }
+  .graylyn-form-wrap[data-household="true"] { grid-template-columns: 1fr; }
+  .graylyn-summary { position: static; }
+  .graylyn-form-wrap[data-household="true"] { padding-bottom: 5rem; }
+  .graylyn-summary-action {
+    position: fixed;
+    z-index: 1;
+    inset: auto 0 0;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    gap: 1rem;
+    padding: .65rem var(--gutter) max(.65rem, env(safe-area-inset-bottom));
+    background: #f7f6f0;
+    border-top: 1px solid var(--rule);
+  }
+  .graylyn-mobile-total { display: grid; font-size: .76rem; }
+  .graylyn-mobile-total strong { font-size: 1.05rem; }
+  .graylyn-summary-action .graylyn-primary { margin: 0; min-height: 2.75rem; }
+  .graylyn-form input, .graylyn-form select { scroll-margin-bottom: 5.5rem; }
+  .graylyn-steps { gap: .25rem .6rem; }
+  .graylyn-steps li { font-size: .78rem; }
+}
+.graylyn-installments { display: grid; gap: .5rem; padding: 0; list-style: none; }
+.graylyn-installments li { display: flex; justify-content: space-between; align-items: baseline; gap: .6rem; flex-wrap: wrap; }

@@ -1,0 +1,122 @@
+.graylyn-directory-home {
+  background: #edf1e1;
+  color: #173a35;
+  padding: clamp(2.6rem, 8vw, 7rem) max(5vw, calc((100% - 76rem) / 2));
+}
+
+.graylyn-directory-intro { max-width: 43rem; margin-bottom: 2rem; }
+.graylyn-directory-intro h2 {
+  margin: .5rem 0 .75rem;
+  font: 400 clamp(2.7rem, 7vw, 5.75rem)/.98 Palatino, Georgia, serif;
+  letter-spacing: -.055em;
+}
+.graylyn-directory-intro > p:last-child { font-size: clamp(1rem, 1.8vw, 1.22rem); line-height: 1.6; }
+.graylyn-directory-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .65rem; }
+.graylyn-directory-card {
+  display: grid;
+  grid-template-columns: 1.6rem minmax(0, 1fr) 1.2rem;
+  align-items: center;
+  gap: .9rem;
+  min-height: 5.4rem;
+  padding: .85rem 1.1rem;
+  background: #fafaf3;
+  border: 1px solid #173a3530;
+  border-radius: .85rem;
+  text-decoration: none;
+}
+.graylyn-directory-card:hover { border-color: #173a35; background: #f6facd; }
+.graylyn-directory-card strong, .graylyn-directory-card small { display: block; }
+.graylyn-directory-card small { margin-top: .2rem; font-size: .86rem; line-height: 1.35; }
+
+.graylyn-menu-groups { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1rem; }
+.graylyn-menu-groups .my-graylyn-meta { padding: .85rem .65rem .45rem; }
+.my-graylyn-menu .graylyn-menu-groups a { margin: 0; padding: .62rem .65rem; }
+
+.graylyn-directory-page { max-width: 62rem; display: grid; gap: 1.25rem; }
+.graylyn-directory-section, .graylyn-directory-details {
+  padding: clamp(1.05rem, 3vw, 2rem);
+  border: 1px solid #173a3530;
+  border-radius: 1rem;
+  background: #fffbef;
+}
+.graylyn-directory-section > h2 { margin-bottom: .55rem; font: 400 clamp(1.7rem, 4vw, 2.6rem)/1.08 Palatino, Georgia, serif; }
+.graylyn-directory-page p, .graylyn-directory-page li { line-height: 1.55; }
+.graylyn-directory-page p + p { margin-top: .65rem; }
+.graylyn-directory-link {
+  display: flex;
+  align-items: center;
+  gap: .6rem;
+  width: fit-content;
+  min-height: 2.75rem;
+  max-width: 100%;
+  padding: .45rem 0;
+  text-decoration: underline;
+  text-underline-offset: .28em;
+  font-weight: 700;
+}
+.graylyn-directory-link svg { flex: 0 0 auto; }
+.graylyn-directory-details { padding-block: 0; }
+.graylyn-directory-details summary {
+  cursor: pointer;
+  list-style: none;
+  min-height: 3.3rem;
+  padding: .75rem 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .8rem;
+  font-weight: 700;
+}
+.graylyn-directory-details summary::-webkit-details-marker { display: none; }
+.graylyn-directory-details[open] summary svg { rotate: 180deg; }
+.graylyn-directory-details > div { padding: .15rem 0 1.1rem; }
+.graylyn-directory-details ul { list-style: disc; padding-left: 1.25rem; }
+.graylyn-directory-details li + li { margin-top: .35rem; }
+.graylyn-directory-section > .graylyn-directory-details { margin-top: .6rem; background: #f7f4e8; }
+.graylyn-directory-section > .graylyn-directory-details + p { margin-top: 1rem; }
+.graylyn-directory-hours { overflow-x: auto; margin-bottom: .85rem; }
+.graylyn-directory-hours table { width: 100%; text-align: left; border-collapse: collapse; }
+.graylyn-directory-hours :is(th, td) { border-bottom: 1px solid #173a3530; padding: .65rem .75rem .65rem 0; }
+.graylyn-directory-lessons { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .7rem; margin-top: .75rem; }
+.graylyn-directory-lessons li { background: #edf1e1; border-radius: .65rem; padding: .9rem; }
+.graylyn-directory-lessons small { color: #35534c; }
+.graylyn-directory-lessons h3 { margin: .2rem 0; font-size: 1.1rem; font-weight: 700; }
+.graylyn-directory-board > div { display: grid; grid-template-columns: minmax(8.2rem, 1fr) 2fr; gap: .75rem; padding: .55rem 0; border-top: 1px solid #173a3530; }
+.graylyn-directory-board dt { font-weight: 700; }
+.graylyn-directory-address { display: flex; align-items: start; gap: .7rem; margin-top: .8rem; }
+.graylyn-directory-address svg { flex: 0 0 auto; }
+
+@media (max-width: 640px) {
+  .graylyn-directory-grid, .graylyn-directory-lessons, .graylyn-menu-groups { grid-template-columns: minmax(0, 1fr); }
+}
+.graylyn-directory-page { grid-template-columns: minmax(0, 1fr); overflow-wrap: anywhere; }
+.graylyn-directory-details summary svg { flex-shrink: 0; }
+@media (max-width: 480px) {
+  .graylyn-directory-board > div { grid-template-columns: minmax(0,1fr); gap: .15rem; }
+  .graylyn-directory-hours :is(th,td) { font-size: .83rem; padding-right: .3rem; }
+}
+
+.graylyn-party-form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .9rem;
+  margin-top: 1rem;
+}
+.graylyn-party-form label, .graylyn-party-form :is(input, select) { min-width: 0; }
+.graylyn-party-wide { grid-column: 1 / -1; }
+.graylyn-party-form textarea {
+  width: 100%;
+  border: 1px solid #9eafa0;
+  border-radius: .95rem;
+  padding: .65rem .85rem;
+  margin-top: .23rem;
+  background: #fffef8;
+  font: 400 1rem/1.5 system-ui, sans-serif;
+  resize: vertical;
+}
+.graylyn-party-form [role="alert"] { color: #932815; }
+.graylyn-party-draft { margin-top: 1rem; border-top: 1px solid #173a3530; padding-top: 1rem; }
+.graylyn-party-message { white-space: pre-wrap; user-select: text; }
+@media (max-width: 620px) {
+  .graylyn-party-form { grid-template-columns: minmax(0, 1fr); }
+}

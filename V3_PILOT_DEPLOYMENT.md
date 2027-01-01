@@ -37,6 +37,8 @@ This runbook launches the public landing, upload, and demo dashboard as a separa
 7. Leave automatic deployment disabled for the first release. Docker startup runs `prisma migrate deploy`; confirm the connection is `swimclub_sandbox` before deploying.
 8. Add CloudWatch alarms for App Runner 5xx responses, CPU, and memory. Review ingestion failure and cleanup logs daily during the pilot.
 
+The root `npm run build` installs and builds `member-site` itself, so the service's build command never needs to mention it; keep `--include=dev` on that `npm ci`, because with `NODE_ENV=production` npm skips Vite and TypeScript and the build fails.
+
 ## Smoke Test
 
 1. Open `/` on desktop and mobile.
