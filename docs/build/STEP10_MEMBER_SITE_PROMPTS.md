@@ -61,6 +61,8 @@ sent afterwards to every household that registered before it existed (10.3 cover
 
 ## Prompt 10.1 — A private link per household, and the member API
 
+Built 2027-01-01 (738 unit and 646 integration tests reported passing; diff reviewed).
+
 ```
 Read CLAUDE.md and the top of docs/build/STEP10_MEMBER_SITE_PROMPTS.md first, then
 src/services/personPasses.ts, src/lib/passCodes.ts, src/services/guestPasses.ts and
@@ -149,9 +151,16 @@ hosting service runs.
 Step 10, piece 2. The member site becomes part of this repository and is served by this app at
 /my-graylyn, talking to the member API from piece 1.
 
+The hosting service's build command is stored in the service, not in this repository (read from
+AWS on 2027-01-01):
+  npm ci && cd frontend && npm ci && cd .. && npm run db:generate && npm run build
+It installs only the root and frontend/. Make the member site build without changing that
+command: the root "build" script installs member-site's packages itself (npm ci inside
+member-site) before building it. Say so in the report, so the command can stay as it is on
+every service.
+
 Before writing code, tell me:
-1. The exact build command the hosting service runs today, and whether adding a second
-   frontend build needs a change there or only in package.json.
+1. Whether anything in that build command would still have to change, and why.
 2. Which paths the current frontend's static files use, so the two builds cannot collide.
 3. What the current Content-Security-Policy allows, and what the member site needs
    (its forecast reads https://api.weather.gov directly from the browser).
@@ -175,6 +184,11 @@ Changes inside member-site/:
 - paymentMode may be "live" or "highlevel_test". In test mode show one quiet line, "Test mode.
   No real money was charged." In live mode show nothing about modes.
 - age can be null for adults everywhere it is typed.
+- On the payments page, the first payment of a plan is shown as paid only when the answer's
+  payment.amountCents is more than 0. Today the page marks it paid always. Later payments stay
+  "Scheduled".
+- Errors from the member API come in the app's usual shape, { status, error: { code, message } }.
+  A 401 means the link does not work: show the recovery screen. A 429 or 503 shows its message.
 - When guestPurchaseEnabled is false, the guest page says "Guest passes will be available
   before the pool opens."
 - The "2027 membership" section links to the registration page. Its address comes from one
@@ -235,7 +249,8 @@ contact address. Use the club's name from the database, not a fixed string. Send
 undo or delay the confirmation: do it after the transaction, and a failure is recorded and
 retried by the timed payment job (at most 3 tries).
 
-Asking again. POST /api/v1/member/recover { email }: always answers 204 after the same short
+Asking again. This route takes no link, so mount it before the link check that guards the
+other member routes, with no-store like them. POST /api/v1/member/recover { email }: always answers 204 after the same short
 delay, whatever the email. When the email is the payer's email of exactly one household in a
 club, that household gets a "link_requested" email with its current link. At most 3 per
 household per day and 10 per address per hour, using the existing limits.

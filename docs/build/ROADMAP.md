@@ -190,3 +190,13 @@ Found while building 4.3 (2026-12-30), to settle before real registrations open:
 - Audit rows. A failed invite resend renames its audit row (`src/handlers/platform.ts`, the
   resend-invite handler) so it does not count towards the hourly limit. Audit rows should never
   be changed; write a second row and count from that instead.
+
+## Noted during Step 10 (2027-01-01)
+
+- A family can rename a person from My Graylyn, and the pass then shows the new name. Every
+  such edit is in Activity as "The family". Ask the club whether name changes should need the
+  office's approval.
+- An admin copying a household's link is not logged; replacing one is.
+- On a phone, the member details panel in the club dashboard is cut off on the right (older).
+- After 30 links that do not work from one address, that address waits up to 15 minutes, good
+  links included.
