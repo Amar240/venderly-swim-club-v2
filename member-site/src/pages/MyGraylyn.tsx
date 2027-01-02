@@ -12,23 +12,25 @@ import { GraylynHouseholdEditor, type Address, type RosterMember } from "./Grayl
 import "./myGraylyn.css";
 import "./myGraylynInterior.css";
 import { isLinkRefused, MEMBER_API, memberErrorMessage, withToken } from "../lib/memberApi";
+import { describeKind } from "../lib/memberKinds";
 import { isScheduledPaymentPaid } from "../lib/scheduledPayments";
 
 type Household = {
   householdEmail: string;
   address?: Address;
   roster?: RosterMember[];
-  members: { firstName: string; lastName: string; age: number | null; phone?: string; email?: string; address?: Address }[];
+  members: { firstName: string; lastName: string; kind: string; age: number | null; phone?: string; email?: string; address?: Address }[];
   payment: { checkoutId: string; amountCents: number; totalCents: number };
   paymentMode: "live" | "highlevel_test";
   schedule: { date: string; amountCents: number }[];
   registrationReceipt: { subject: string; body: string };
-  memberPasses: Pass[];
+  memberPasses: MemberPass[];
   guestPasses: GuestPass[];
   guestPrices: Record<GuestType, number>;
   guestPurchaseEnabled: boolean;
 };
 type Pass = { id: string; name: string; code: string };
+type MemberPass = Pass & { kind: string };
 type GuestType = "child" | "adult";
 type GuestPass = Omit<Pass, "code"> & { code?: string; amountCents: number; ticketType: GuestType; paid: boolean; used: boolean };
 
@@ -213,10 +215,10 @@ function PassButton({ pass, guest = false }: { pass: Pass; guest?: boolean }) {
   );
 }
 
-function MembershipPasses({ passes }: { passes: Pass[] }) {
+function MembershipPasses({ passes }: { passes: MemberPass[] }) {
   return <section className="my-graylyn-passes" aria-label="Household QR codes">
     {passes.length === 0 ? <p>Passes appear when your membership is active.</p> :
-      <ul>{passes.map((pass) => <li key={pass.id}><Waves className="my-graylyn-pass-mark" aria-hidden="true" size={27} /><div><span>Member</span><strong>{pass.name}</strong></div><PassButton pass={pass} /></li>)}</ul>}
+      <ul>{passes.map((pass) => <li key={pass.id}><Waves className="my-graylyn-pass-mark" aria-hidden="true" size={27} /><div><span>{describeKind(pass.kind)}</span><strong>{pass.name}</strong></div><PassButton pass={pass} /></li>)}</ul>}
   </section>;
 }
 

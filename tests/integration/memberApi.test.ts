@@ -134,18 +134,18 @@ describe.each(["full", "pilot"])("The member API in %s mode (integration)", (mod
         householdEmail: "pat.sample@example.com",
         address: { street: "100 Example Street", city: "Wilmington", state: "Delaware", postalCode: "19810", country: "US" },
         roster: [
-          person(0, { firstName: "Pat", lastName: "Sample", isPrimary: true, phone: "3025550101", email: "pat.sample@example.com" }),
-          person(1, { firstName: "Jo", lastName: "Sample", phone: "3025550102" }),
-          person(2, { firstName: "Ari", lastName: "Sample", age: 12 }),
-          person(3, { firstName: "Bea", lastName: "Sample", age: 11 }),
-          person(4, { firstName: "Kim", lastName: "Helper" })
+          person(0, { firstName: "Pat", lastName: "Sample", isPrimary: true, kind: "adult", phone: "3025550101", email: "pat.sample@example.com" }),
+          person(1, { firstName: "Jo", lastName: "Sample", kind: "adult", phone: "3025550102" }),
+          person(2, { firstName: "Ari", lastName: "Sample", kind: "child", age: 12 }),
+          person(3, { firstName: "Bea", lastName: "Sample", kind: "child", age: 11 }),
+          person(4, { firstName: "Kim", lastName: "Helper", kind: "babysitter" })
         ],
         members: [
-          { firstName: "Pat", lastName: "Sample", age: null },
-          { firstName: "Jo", lastName: "Sample", age: null },
-          { firstName: "Ari", lastName: "Sample", age: 12 },
-          { firstName: "Bea", lastName: "Sample", age: 11 },
-          { firstName: "Kim", lastName: "Helper", age: null }
+          { firstName: "Pat", lastName: "Sample", kind: "adult", age: null },
+          { firstName: "Jo", lastName: "Sample", kind: "adult", age: null },
+          { firstName: "Ari", lastName: "Sample", kind: "child", age: 12 },
+          { firstName: "Bea", lastName: "Sample", kind: "child", age: 11 },
+          { firstName: "Kim", lastName: "Helper", kind: "babysitter", age: null }
         ],
         payment: {
           checkoutId: `GC27-${id.slice(0, 8).toUpperCase()}`,
@@ -158,7 +158,7 @@ describe.each(["full", "pilot"])("The member API in %s mode (integration)", (mod
         registrationReceipt: {
           subject: "2027 Test Club registration",
           body:
-            'Your membership for the 2027 season is "New member, trial year". It covers 2 adults and 2 children. ' +
+            'Your membership for the 2027 season is "New member, trial year". It covers 2 adults, 2 children and 1 babysitter. ' +
             "The total is $902.00. We have not confirmed a payment yet."
         },
         memberPasses: [],
@@ -179,9 +179,15 @@ describe.each(["full", "pilot"])("The member API in %s mode (integration)", (mod
       expect(body.registrationReceipt.body).toMatch(/You paid \$902\.00 on December 30, 2026\.$/);
       const code = expect.stringMatching(/^SM1\.[A-Za-z0-9_-]{32}$/);
       expect(body.memberPasses).toEqual(
-        ["Pat Sample", "Jo Sample", "Ari Sample", "Bea Sample", "Kim Helper"].map((name, index) => ({
+        [
+          { name: "Pat Sample", kind: "adult" },
+          { name: "Jo Sample", kind: "adult" },
+          { name: "Ari Sample", kind: "child" },
+          { name: "Bea Sample", kind: "child" },
+          { name: "Kim Helper", kind: "babysitter" }
+        ].map((pass, index) => ({
           id: persons[index]!.id,
-          name,
+          ...pass,
           code
         }))
       );
@@ -234,6 +240,41 @@ describe.each(["full", "pilot"])("The member API in %s mode (integration)", (mod
       expect(body).not.toHaveProperty("address");
       expect(body.roster).toHaveLength(4);
       expect(body.members).toHaveLength(4);
+      // Kim, who left, was the only babysitter.
+      expect(body.registrationReceipt.body).toContain("It covers 2 adults and 2 children.");
+    });
+
+    it("says the same kind of everyone as the dashboard, also for a child of 19", async () => {
+      const { id } = await register(clubId, {
+        "Membership Members":
+          "Adult 1: Pat Sample (paying)\nAdult 2: Jo Sample, 3025550102\nChild 1: Ari Sample, age 19\nChild 2: Bea Sample, age 11\nBabysitter: Kim Helper"
+      });
+      await prisma.membership.update({ where: { id }, data: { status: "ACTIVE" } });
+      const { body } = await readMember(await getToken(id)).expect(200);
+
+      const kinds = ["adult", "adult", "child", "child", "babysitter"];
+      const kindsOf = (people: { kind: string }[]) => people.map(({ kind }) => kind);
+      expect(body.roster[2]).toMatchObject({ firstName: "Ari", age: 19, kind: "child" });
+      expect(kindsOf(body.roster)).toEqual(kinds);
+      expect(kindsOf(body.members)).toEqual(kinds);
+      expect(kindsOf(body.memberPasses)).toEqual(kinds);
+      const dashboard = await send("get", `/admin/memberships/${id}/passes`, adminToken).expect(200);
+      expect(kindsOf(dashboard.body.data)).toEqual(kinds);
+    });
+
+    it("keeps the dashboard's own word for a household from elsewhere", async () => {
+      const { id } = await register();
+      const token = await getToken(id);
+      // Only registered households get a link, so this one is turned into another kind afterwards.
+      await prisma.membership.update({ where: { id }, data: { source: "ghl_signup" } });
+      const { body } = await readMember(token).expect(200);
+      expect(body.roster.map(({ kind }: { kind: string }) => kind)).toEqual([
+        "self",
+        "family_member",
+        "family_member",
+        "family_member",
+        "babysitter"
+      ]);
     });
 
     it("says live unless the mode is exactly test, and has usual guest prices without settings", async () => {

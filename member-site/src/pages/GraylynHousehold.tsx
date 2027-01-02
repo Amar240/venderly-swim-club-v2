@@ -3,11 +3,12 @@ import { Anchor, Fish, MapPin, Pencil, Sailboat, Shell, Waves } from "lucide-rea
 import { useState, type FormEvent } from "react";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "../components/ui/dialog";
 import { isLinkRefused, MEMBER_API, memberErrorMessage, withToken } from "../lib/memberApi";
+import { describeKind, isChild } from "../lib/memberKinds";
 
 export type Address = { street: string; city: string; state: string; postalCode: string; country: string };
 export type RosterMember = {
   id: string; firstName: string; lastName: string; isPrimary: boolean;
-  age: number | null; phone: string | null; email: string | null;
+  kind: string; age: number | null; phone: string | null; email: string | null;
 };
 
 const addressLine = ({ street, city, state, postalCode, country }: Address) =>
@@ -24,7 +25,7 @@ export function GraylynHouseholdEditor({ address, roster, email, registeredMembe
   address?: Address;
   roster?: RosterMember[];
   email: string;
-  registeredMembers: { firstName: string; lastName: string; age: number | null; phone?: string; email?: string; address?: Address }[];
+  registeredMembers: { firstName: string; lastName: string; kind: string; age: number | null; phone?: string; email?: string; address?: Address }[];
   token: string;
   refresh: () => void;
 }) {
@@ -81,13 +82,13 @@ export function GraylynHouseholdEditor({ address, roster, email, registeredMembe
     <p role="status">{status || (!roster ? "Contact the club office to update this roster." : "")}</p>
     <ul className="my-graylyn-family-cards">
       {people.map((member, index) => {
-        const child = member.age !== null && member.age < 18;
+        const child = isChild(member);
         const Illustration = child ? [Fish, Shell, Sailboat][index % 3] : member.isPrimary ? Anchor : Waves;
         return <li key={member.id} data-child={child}>
           <div className="my-graylyn-family-art" aria-hidden="true"><Illustration size={46} strokeWidth={1.35} /></div>
           <div>
             <h3>{member.firstName} {member.lastName}</h3>
-            {member.isPrimary && <p>Primary member</p>}
+            <p>{member.isPrimary ? "Primary member" : describeKind(member.kind)}</p>
             {member.age !== null && <p>Age {member.age}</p>}
             {member.phone && <p>{member.phone}</p>}
             {!member.isPrimary && member.email && <p>{member.email}</p>}

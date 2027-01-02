@@ -15,6 +15,7 @@ describe("buildRegistrationReceipt", () => {
     membershipType: "New member, trial year",
     adults: 2,
     children: 1,
+    babysitters: 0,
     totalCents: 90_200,
     payments: [{ amountCents: 90_200, paidAt: new Date("2026-12-31T03:40:06Z") }]
   };
@@ -42,6 +43,14 @@ describe("buildRegistrationReceipt", () => {
     expect(buildRegistrationReceipt({ ...details, payments }).body).toContain(
       "You paid $1,000.50 on January 2, 2027. You paid $50.00 on February 2, 2027."
     );
+  });
+
+  it.each([
+    [{ children: 3, babysitters: 1 }, "It covers 2 adults, 3 children and 1 babysitter."],
+    [{ adults: 1, children: 1, babysitters: 2 }, "It covers 1 adult, 1 child and 2 babysitters."],
+    [{ children: 3, babysitters: 0 }, "It covers 2 adults and 3 children."]
+  ])("counts babysitters only when there are any: %o", (people, sentence) => {
+    expect(buildRegistrationReceipt({ ...details, ...people }).body).toContain(sentence);
   });
 
   it("leaves the people out when they were not saved", () => {

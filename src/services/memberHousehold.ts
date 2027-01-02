@@ -2,6 +2,7 @@ import type { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { computeFieldChanges, householdLabel } from "../handlers/memberEdit";
 import { CHANGED_BY } from "../lib/editLog";
+import { getMemberKind } from "../lib/household";
 import { logger } from "../lib/logger";
 import { buildRegistrationReceipt, buildRegistrationReference } from "../lib/memberReceipt";
 import { prisma } from "../lib/prisma";
@@ -42,7 +43,7 @@ const listMemberPasses = async ({ clubId, membershipId }: HouseholdKey) => {
   if (!isIntegrationKeyUsable()) throw passesUnavailable();
   try {
     const passes = await listHouseholdPasses(clubId, membershipId);
-    return passes.map(({ id, name, code }) => ({ id, name, code }));
+    return passes.map(({ id, name, kind, code }) => ({ id, name, kind, code }));
   } catch (error) {
     if (!(error instanceof HttpError) || error.code !== "PASS_UNREADABLE") throw error;
     // That message is for the office and names the encryption key, so a family gets its own.
@@ -56,6 +57,7 @@ export const readMemberHousehold = async (household: HouseholdKey) => {
   const membership = await prisma.membership.findFirst({
     where: { id: membershipId, clubId },
     select: {
+      source: true,
       status: true,
       tier: true,
       seasonYear: true,
@@ -70,23 +72,34 @@ export const readMemberHousehold = async (household: HouseholdKey) => {
       payments: { orderBy: { paidAt: "asc" }, select: { amountCents: true, paidAt: true } },
       persons: {
         orderBy: payerFirst,
-        select: { id: true, firstName: true, lastName: true, isPrimary: true, age: true, phone: true, email: true, status: true }
+        select: {
+          id: true,
+          firstName: true,
+          lastName: true,
+          isPrimary: true,
+          relationship: true,
+          age: true,
+          phone: true,
+          email: true,
+          status: true
+        }
       }
     }
   });
   if (!membership) throw new HttpError(404, "MEMBERSHIP_NOT_FOUND", "Your membership was not found");
 
-  const { club, payments, persons } = membership;
+  const { club, payments, persons, source } = membership;
   const form = registrationSchema.parse(membership.paymentData);
   const seasonYear = membership.seasonYear ?? membership.createdAt.getUTCFullYear();
   const totalCents = form.formTotalCents ?? 0;
   const roster = persons
     .filter(({ status }) => status === "ACTIVE")
-    .map(({ id, firstName, lastName, isPrimary, age, phone, email }) => ({
+    .map(({ id, firstName, lastName, isPrimary, relationship, age, phone, email }) => ({
       id,
       firstName,
       lastName,
       isPrimary,
+      kind: getMemberKind({ source, relationship, age }),
       age,
       phone,
       email
@@ -106,7 +119,7 @@ export const readMemberHousehold = async (household: HouseholdKey) => {
         }
       : {}),
     roster,
-    members: roster.map(({ firstName, lastName, age }) => ({ firstName, lastName, age })),
+    members: roster.map(({ firstName, lastName, kind, age }) => ({ firstName, lastName, kind, age })),
     payment: {
       checkoutId: buildRegistrationReference(seasonYear, membershipId),
       amountCents: payments.reduce((sum, { amountCents }) => sum + amountCents, 0),
@@ -122,6 +135,8 @@ export const readMemberHousehold = async (household: HouseholdKey) => {
       membershipType: membership.tier,
       adults: form.formAdultCount,
       children: form.formChildCount,
+      // The form saves no count of babysitters, so they are counted from the household.
+      babysitters: roster.filter(({ kind }) => kind === "babysitter").length,
       totalCents,
       payments
     }),

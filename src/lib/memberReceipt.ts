@@ -18,11 +18,21 @@ export type ReceiptDetails = {
   membershipType: string;
   adults: number | null;
   children: number | null;
+  babysitters: number;
   totalCents: number;
   payments: { amountCents: number; paidAt: Date }[];
 };
 
 const countOf = (count: number, one: string, many: string): string => `${count} ${count === 1 ? one : many}`;
+
+/** "2 adults and 1 child", or "2 adults, 3 children and 1 babysitter" when there is one. */
+const describePeople = (adults: number, children: number, babysitters: number): string => {
+  const adultCount = countOf(adults, "adult", "adults");
+  const childCount = countOf(children, "child", "children");
+  return babysitters > 0
+    ? `${adultCount}, ${childCount} and ${countOf(babysitters, "babysitter", "babysitters")}`
+    : `${adultCount} and ${childCount}`;
+};
 
 /** What a family registered for and has paid, in plain words. */
 export const buildRegistrationReceipt = ({
@@ -31,13 +41,12 @@ export const buildRegistrationReceipt = ({
   membershipType,
   adults,
   children,
+  babysitters,
   totalCents,
   payments
 }: ReceiptDetails): { subject: string; body: string } => {
   const people =
-    adults === null || children === null
-      ? []
-      : [`It covers ${countOf(adults, "adult", "adults")} and ${countOf(children, "child", "children")}.`];
+    adults === null || children === null ? [] : [`It covers ${describePeople(adults, children, babysitters)}.`];
   const paid = payments.map(
     ({ amountCents, paidAt }) => `You paid ${dollars.format(amountCents / 100)} on ${longDate.format(paidAt)}.`
   );

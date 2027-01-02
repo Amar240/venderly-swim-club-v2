@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { isLinkRefused, memberErrorMessage } from "../../member-site/src/lib/memberApi";
+import { describeKind, isChild } from "../../member-site/src/lib/memberKinds";
 import { isScheduledPaymentPaid } from "../../member-site/src/lib/scheduledPayments";
+import { describeKind as describeKindOnDashboard } from "../../src/lib/household";
 
 const failure = (status: number, message = "From the server") => ({
   response: { status, data: { status: "error", error: { code: "CODE", message } } }
@@ -22,6 +24,22 @@ describe("Errors from the member API", () => {
     for (const error of [failure(401), failure(500), failure(503, ""), page, offline, null]) {
       expect(memberErrorMessage(error, "Fallback")).toBe("Fallback");
     }
+  });
+});
+
+describe("What each person is", () => {
+  it("names the three kinds", () => {
+    expect(["adult", "child", "babysitter"].map(describeKind)).toEqual(["Adult", "Child", "Babysitter"]);
+  });
+
+  it("uses the dashboard's words, also for a kind it does not know", () => {
+    for (const kind of ["adult", "child", "babysitter", "self", "son"]) {
+      expect(describeKind(kind)).toBe(describeKindOnDashboard(kind));
+    }
+  });
+
+  it("takes only the kind to mean a child", () => {
+    expect(["adult", "child", "babysitter", "son"].filter((kind) => isChild({ kind }))).toEqual(["child"]);
   });
 });
 
