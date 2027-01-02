@@ -1,5 +1,4 @@
-// Replace before go-live with the address of Graylyn's Memberships page, where the registration form is.
-export const REGISTRATION_URL = "https://REPLACE-WITH-MEMBERSHIPS-PAGE";
+export const REGISTRATION_URL = "https://graylyncrestswimclub.com/memberships-2027";
 
 export const graylynLinks = {
   waitlist: "https://docs.google.com/forms/d/e/1FAIpQLSewcRa3YRy9OguZxl4M9d5qO9P4nD5Lp969AEncUypnYyUztQ/viewform",
