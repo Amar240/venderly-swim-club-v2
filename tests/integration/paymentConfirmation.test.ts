@@ -370,6 +370,7 @@ describe("Payment confirmation (integration)", () => {
     it.each([
       ["was refunded", [payment({ amount: 700, amountRefunded: 700 })], 200, 409, "PAYMENT_REFUNDED"],
       ["failed after all", [payment({ amount: 700, status: "failed" })], 200, 409, "PAYMENT_NOT_SUCCEEDED"],
+      ["has nothing received", [{ ...payment({ amount: 700, status: "failed" }), chargeSnapshot: { amount_received: 0 } }], 200, 409, "PAYMENT_NOT_SUCCEEDED"],
       ["is in the wrong mode", [payment({ amount: 700, liveMode: true })], 200, 409, "PAYMENT_WRONG_MODE"],
       ["has another amount now", [payment({ amount: 701 })], 200, 409, "PAYMENT_CHANGED"],
       ["is gone", [], 200, 409, "PAYMENT_NOT_FOUND"],

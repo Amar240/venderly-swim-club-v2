@@ -3,7 +3,7 @@ import { type FormEvent, type KeyboardEvent, useEffect, useRef, useState } from 
 import { useSetContactEmail, useStartWelcomeEmails, useWelcomeEmails } from "../hooks/usePlatformClubs";
 import type { WelcomeEmailProgress } from "../lib/api";
 import { describePlatformError } from "../lib/apiErrors";
-import { describeLastFailure, describeWelcomeProgress } from "../lib/welcomeEmail";
+import { describeLastFailure, describeStartAction, describeWelcomeProgress } from "../lib/welcomeEmail";
 import { Alert, AlertDescription } from "./ui/alert";
 import { Button } from "./ui/button";
 import { Field } from "./ui/field";
@@ -40,9 +40,9 @@ export const WelcomeEmails = ({ clubId }: { clubId: string }) => {
 
 const Progress = ({ clubId, progress }: { clubId: string; progress: WelcomeEmailProgress }) => {
   const start = useStartWelcomeEmails(clubId);
-  const { contactEmail, waiting, stopped, isTestMode } = progress;
+  const { contactEmail, isTestMode } = progress;
   const failure = describeLastFailure(progress);
-  const canStart = waiting + stopped > 0;
+  const startAction = describeStartAction(progress);
 
   return (
     <div className="mt-2 space-y-3 text-sm">
@@ -62,7 +62,7 @@ const Progress = ({ clubId, progress }: { clubId: string; progress: WelcomeEmail
           <AlertDescription>{describePlatformError(start.error)}</AlertDescription>
         </Alert>
       ) : null}
-      {canStart ? (
+      {startAction ? (
         <>
           <Button
             type="button"
@@ -72,7 +72,7 @@ const Progress = ({ clubId, progress }: { clubId: string; progress: WelcomeEmail
             onClick={() => start.mutate()}
           >
             {start.isPending ? <Loader2 className="animate-spin" aria-hidden="true" /> : null}
-            {isTestMode ? "Send welcome emails (test payment mode)" : "Send welcome emails"}
+            {startAction}
           </Button>
           {contactEmail ? null : (
             <p className="text-support text-muted-foreground">Set the contact email above to use this.</p>

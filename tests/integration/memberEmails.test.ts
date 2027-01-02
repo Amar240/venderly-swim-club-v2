@@ -291,6 +291,7 @@ describe.each(["full", "pilot"])("Emails to families in %s mode (integration)", 
       expect(emails).toEqual([]);
       expect(await readProgress()).toEqual({
         contactEmail: CONTACT_EMAIL,
+        isStarted: false,
         waiting: 2,
         stopped: 0,
         due: 0,
@@ -307,6 +308,14 @@ describe.each(["full", "pilot"])("Emails to families in %s mode (integration)", 
       expect(await prisma.platformAuditLog.findMany()).toEqual([
         expect.objectContaining({ action: "club.welcome_emails.started", targetId: clubId, metadata: { waiting: 2, stopped: 0 } })
       ]);
+    });
+
+    it("can be started for a new club, whose timed job then also finds a household that a restart left out", async () => {
+      expect((await start().expect(200)).body.data).toMatchObject({ isStarted: true, waiting: 0, due: 0 });
+      // Active without any try: the server stopped between the payment and the email.
+      const id = await createActive();
+      await runPaymentConfirmationJob();
+      expect(await rows()).toEqual([expect.objectContaining({ membershipId: id, status: "sent" })]);
     });
 
     it("get their tries back when the button is pressed after the cause was fixed", async () => {

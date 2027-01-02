@@ -29,7 +29,7 @@ type ReviewDecision =
   | { outcome: "amount_differs"; payment: GhlTransaction }
   | { outcome: "several_payments" | "refunded" };
 type Decision = ReviewDecision | { outcome: "confirmed"; payment: GhlTransaction } | { outcome: "not_found" };
-type Counts = { transactions: number; unreadable: number; candidates: number };
+type Counts = { transactions: number; notReady: number; unreadable: number; candidates: number; statuses: string };
 
 const MINUTE_MS = 60_000;
 // The form takes the payment first, and GoHighLevel's webhook follows within about a minute.
@@ -58,8 +58,9 @@ const listPayments = async (clubId: string, contactId: string) => {
   const { client, locationId } = await connectClub(clubId);
   const items = findTransactions(await client.listTransactionsForContact(locationId, contactId));
   if (!items) throw new GhlError("bad_response");
-  const { transactions, unreadableCount } = readTransactions(items);
-  return { transactions: transactions.filter((transaction) => transaction.contactId === contactId), unreadableCount };
+  const { transactions, notReady, ...seen } = readTransactions(items);
+  const isContacts = (transaction: GhlTransaction): boolean => transaction.contactId === contactId;
+  return { transactions: transactions.filter(isContacts), notReady: notReady.filter(isContacts), ...seen };
 };
 
 const findCandidates = async (clubId: string, submittedAt: Date, transactions: GhlTransaction[]) => {
@@ -216,8 +217,10 @@ const runConfirmation = async (
   const candidates = await findCandidates(clubId, submittedAt, payments.transactions);
   const counts = {
     transactions: payments.transactions.length,
+    notReady: payments.notReady.length,
     unreadable: payments.unreadableCount,
-    candidates: candidates.length
+    candidates: candidates.length,
+    statuses: payments.statuses.join(",")
   };
   const decision = decide(candidates, readPaymentState(membership.paymentData).dueCents);
   if (decision.outcome === "not_found") return { outcome: "not_found", counts };
@@ -239,13 +242,14 @@ export const confirmPayment = async (membershipId: string, by: RequestedBy): Pro
   return outcome;
 };
 
-/** For intake, whose caller must not wait. Never throws. */
-export const confirmPaymentInBackground = async (membershipId: string): Promise<void> => {
+/** For callers that go on whatever happens. Never throws: null means that the check itself failed. */
+export const confirmPaymentInBackground = async (membershipId: string): Promise<ConfirmationOutcome | null> => {
   try {
-    await confirmPayment(membershipId, "auto");
+    return await confirmPayment(membershipId, "auto");
   } catch (error) {
     // Only the kind of error: a database message can repeat the family's details.
     logger.error("Payment check failed", { membershipId, cause: error instanceof Error ? error.name : "Unknown" });
+    return null;
   }
 };
 
@@ -266,7 +270,9 @@ export const recheckObservedPayment = async (membership: {
 
   let transactions: GhlTransaction[];
   try {
-    ({ transactions } = await listPayments(membership.clubId, membership.ghlContactId));
+    const payments = await listPayments(membership.clubId, membership.ghlContactId);
+    // With those that are not ready, so the person hears that it did not go through, not that it is gone.
+    transactions = [...payments.transactions, ...payments.notReady];
   } catch (error) {
     if (error instanceof HttpError) {
       throw refuse("GHL_NOT_CONNECTED", "GoHighLevel is not connected for this club. Ask Venderly.");

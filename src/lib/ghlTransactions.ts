@@ -53,16 +53,14 @@ export type GhlTransaction = {
   createdAt: Date;
 };
 
-const readTransaction = (item: unknown): GhlTransaction | null => {
+type ReadResult = { kind: "readable" | "not_ready"; transaction: GhlTransaction } | { kind: "unreadable" };
+
+const readTransaction = (item: unknown): ReadResult => {
   const parsed = transactionSchema.safeParse(item);
-  if (!parsed.success) return null;
+  if (!parsed.success) return { kind: "unreadable" };
   const { data } = parsed;
   const amountCents = dollarsToCents(data.amount);
-  // Stripe's own figure, in cents. When the two disagree, neither can be trusted.
-  const receivedCents = data.chargeSnapshot?.amount_received ?? null;
-  if (receivedCents !== null && receivedCents !== amountCents) return null;
-
-  return {
+  const transaction: GhlTransaction = {
     id: data._id,
     contactId: data.contactId,
     amountCents,
@@ -76,10 +74,41 @@ const readTransaction = (item: unknown): GhlTransaction | null => {
     chargeId: data.chargeId ?? null,
     createdAt: new Date(data.createdAt)
   };
+
+  // Stripe's own figure, in cents.
+  const receivedCents = data.chargeSnapshot?.amount_received ?? null;
+  if (data.status !== "succeeded" && !receivedCents && transaction.refundedCents === 0) {
+    return { kind: "not_ready", transaction };
+  }
+  // When the two amounts disagree, neither can be trusted.
+  if (receivedCents !== null && receivedCents !== amountCents) return { kind: "unreadable" };
+  return { kind: "readable", transaction };
+};
+
+/** For the log, so only a short plain word gets through. */
+const nameStatus = (item: unknown): string => {
+  const status = isRecord(item) ? item.status : null;
+  return typeof status === "string" && /^[a-z]+(_[a-z]+)*$/.test(status) && status.length <= 30 ? status : "other";
+};
+
+export type ReadTransactions = {
+  transactions: GhlTransaction[];
+  /** No money has arrived: still being paid, or failed for good. */
+  notReady: GhlTransaction[];
+  unreadableCount: number;
+  /** Each status once, of every item, in alphabetical order. */
+  statuses: string[];
 };
 
 /** Keeps what confirming a payment needs, and counts the items that could not be read. */
-export const readTransactions = (items: unknown[]): { transactions: GhlTransaction[]; unreadableCount: number } => {
-  const transactions = items.map(readTransaction).filter((item): item is GhlTransaction => item !== null);
-  return { transactions, unreadableCount: items.length - transactions.length };
+export const readTransactions = (items: unknown[]): ReadTransactions => {
+  const results = items.map(readTransaction);
+  const pick = (kind: "readable" | "not_ready") =>
+    results.flatMap((result) => (result.kind === kind ? [result.transaction] : []));
+  return {
+    transactions: pick("readable"),
+    notReady: pick("not_ready"),
+    unreadableCount: results.filter(({ kind }) => kind === "unreadable").length,
+    statuses: [...new Set(items.map(nameStatus))].sort()
+  };
 };

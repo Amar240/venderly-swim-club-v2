@@ -17,7 +17,7 @@ import { hashRegistration, readRegistration, type Registration } from "../lib/re
 import { getNewYorkDateTimeParts } from "../lib/timezone";
 import { REGISTRATION_ENDPOINT } from "../lib/webhookEventLog";
 import { prepareHouseholdLink } from "./householdLinks";
-import { confirmPaymentInBackground } from "./paymentConfirmation";
+import { lookForPaymentInBackground } from "./paymentLooks";
 
 type StoredRegistrationEvent = { id: string; clubId: string; receivedAt: Date; rawPayload: unknown };
 
@@ -264,7 +264,7 @@ const runIntake = async (event: StoredRegistrationEvent): Promise<IntakeOutcome>
     // After the household is saved, so a problem with the link cannot undo it.
     await prepareHouseholdLink({ clubId: event.clubId, membershipId });
     // Not awaited, so GoHighLevel's webhook gets its answer at once.
-    void confirmPaymentInBackground(membershipId);
+    void lookForPaymentInBackground(membershipId);
     return PROCESSED;
   } catch (error) {
     if (!isUniqueViolation(error)) throw error;

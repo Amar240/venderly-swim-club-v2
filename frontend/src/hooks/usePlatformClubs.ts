@@ -24,6 +24,7 @@ import {
 } from "../lib/api";
 import { describePlatformError } from "../lib/apiErrors";
 import { describeRegistrationFailure } from "../lib/registrationFailures";
+import { describeStarted } from "../lib/welcomeEmail";
 
 export const PLATFORM_CLUBS_KEY = ["platform", "clubs"];
 
@@ -140,7 +141,7 @@ export const useStartWelcomeEmails = (clubId: string) => {
     mutationFn: () => startWelcomeEmails(clubId),
     onSuccess: (progress) => {
       queryClient.setQueryData<WelcomeEmailProgress>(welcomeEmailsKey(clubId), progress);
-      toast.success("The welcome emails will start going out within 10 minutes.");
+      toast.success(describeStarted(progress));
     }
   });
 };

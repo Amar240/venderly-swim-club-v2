@@ -586,6 +586,8 @@ export const testGhlToken = async (clubId: string): Promise<GhlTokenTest> => {
 
 export interface WelcomeEmailProgress {
   contactEmail: string | null;
+  /** True once someone pressed the button for this club. */
+  isStarted: boolean;
   /** Households that get nothing until someone presses "Send welcome emails". */
   waiting: number;
   /** Households whose tries all failed. */

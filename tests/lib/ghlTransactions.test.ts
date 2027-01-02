@@ -39,15 +39,44 @@ describe("test mode", () => {
 describe("reading transactions", () => {
   const readOne = (item: unknown) => readTransactions([item]).transactions[0];
 
-  it("reads the sample, except the failed payment whose two amounts disagree", () => {
-    const { transactions, unreadableCount } = readTransactions(sampleTransactions());
+  it("reads the sample, and sets the failed payment apart because nothing was received", () => {
+    const { transactions, notReady, unreadableCount, statuses } = readTransactions(sampleTransactions());
 
     expect(transactions.map(({ amountCents, status }) => [amountCents, status])).toEqual([
       [90_200, "succeeded"],
       [93_200, "succeeded"],
       [70_000, "succeeded"]
     ]);
-    expect(unreadableCount).toBe(1);
+    expect(notReady.map(({ amountCents, status }) => [amountCents, status])).toEqual([[70_000, "failed"]]);
+    expect(unreadableCount).toBe(0);
+    expect(statuses).toEqual(["failed", "succeeded"]);
+  });
+
+  it.each([
+    ["pending, nothing received", { status: "pending", chargeSnapshot: { amount_received: 0 } }, "not ready"],
+    ["pending, without Stripe's figure", { status: "pending", chargeSnapshot: undefined }, "not ready"],
+    ["succeeded, nothing received", { chargeSnapshot: { amount_received: 0 } }, "unreadable"],
+    ["pending, something else received", { status: "pending", chargeSnapshot: { amount_received: 5 } }, "unreadable"],
+    ["refunded, without Stripe's figure", { status: "refunded", amountRefunded: 902, chargeSnapshot: undefined }, "readable"]
+  ])("sorts a payment that is %s", (_case, changes, expected) => {
+    const { transactions, notReady, unreadableCount } = readTransactions([{ ...payment(), ...changes }]);
+    expect({ readable: transactions.length, "not ready": notReady.length, unreadable: unreadableCount }).toEqual({
+      readable: 0,
+      "not ready": 0,
+      unreadable: 0,
+      [expected]: 1
+    });
+  });
+
+  it("names each status once, and only when it is a short plain word", () => {
+    const withStatus = (status: unknown) => ({ ...payment(), status });
+    const odd = ["pat@example.com", "Paid by Pat", "a".repeat(31), "", 7, undefined].map(withStatus);
+    expect(readTransactions(odd).statuses).toEqual(["other"]);
+    expect(readTransactions([null]).statuses).toEqual(["other"]);
+    expect(readTransactions(["requires_capture", "pending", "pending"].map(withStatus)).statuses).toEqual([
+      "pending",
+      "requires_capture"
+    ]);
   });
 
   it("keeps the listed fields and nothing else", () => {

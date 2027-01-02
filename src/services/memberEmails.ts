@@ -221,7 +221,7 @@ export const sendWelcomeEmailAgain = async ({ clubId, membershipId }: HouseholdK
 /** What the club panel shows before and after "Send welcome emails" is pressed. */
 export const readWelcomeProgress = async (clubId: string) => {
   const [club, unwelcomed, lastTry] = await Promise.all([
-    prisma.club.findUniqueOrThrow({ where: { id: clubId }, select: { contactEmail: true } }),
+    prisma.club.findUniqueOrThrow({ where: { id: clubId }, select: { contactEmail: true, welcomeEmailsStartedAt: true } }),
     listUnwelcomed(clubId),
     prisma.memberEmail.findFirst({
       where: { clubId, OR: [{ error: null }, { error: { not: "not_finished" satisfies MemberEmailError } }] },
@@ -235,6 +235,7 @@ export const readWelcomeProgress = async (clubId: string) => {
   const count = (standing: (typeof standings)[number]) => standings.filter((found) => found === standing).length;
   return {
     contactEmail: club.contactEmail,
+    isStarted: club.welcomeEmailsStartedAt !== null,
     waiting: count("waiting"),
     stopped: count("stopped"),
     due: count("due"),

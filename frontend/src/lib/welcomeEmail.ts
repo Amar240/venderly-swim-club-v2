@@ -80,16 +80,33 @@ export const describeWelcomeEmail = ({ state, sentAt, error, willTryAgain }: Wel
 const countHouseholds = (count: number): string => `${count.toLocaleString("en-US")} ${count === 1 ? "household" : "households"}`;
 
 /** What the club panel says about the welcome emails, one sentence each. */
-export const describeWelcomeProgress = ({ waiting, stopped, due }: WelcomeEmailProgress): string[] => {
+export const describeWelcomeProgress = ({ isStarted, waiting, stopped, due }: WelcomeEmailProgress): string[] => {
   const sentences = [
     ...(waiting > 0 ? [`${countHouseholds(waiting)} became active before welcome emails existed and ${waiting === 1 ? "is" : "are"} waiting.`] : []),
     ...(stopped > 0 ? [`The email to ${countHouseholds(stopped)} could not be sent after 3 tries.`] : []),
     ...(due > 0 ? [`${countHouseholds(due)} will get the email by ${due === 1 ? "itself" : "themselves"} soon.`] : [])
   ];
-  return sentences.length > 0
-    ? sentences
-    : ["No household is waiting. New households get the email when their payment is confirmed."];
+  if (sentences.length === 0) {
+    sentences.push("No household is waiting. New households get the email when their payment is confirmed.");
+  }
+  if (!isStarted && waiting + stopped === 0) {
+    sentences.push("Start welcome emails now, so that no family is missed if the server restarts at the wrong moment.");
+  }
+  return sentences;
 };
+
+/** The button's words, or null when pressing it would change nothing. */
+export const describeStartAction = ({ isStarted, waiting, stopped, isTestMode }: WelcomeEmailProgress): string | null => {
+  const hasHouseholds = waiting + stopped > 0;
+  if (isStarted && !hasHouseholds) return null;
+  return `${hasHouseholds ? "Send" : "Start"} welcome emails${isTestMode ? " (test payment mode)" : ""}`;
+};
+
+/** What to say after the button was pressed. */
+export const describeStarted = ({ due }: WelcomeEmailProgress): string =>
+  due > 0
+    ? "The welcome emails will start going out within 10 minutes."
+    : "Welcome emails started. New households get theirs when their payment is confirmed.";
 
 /** Why the club's newest email failed, in words for Venderly, or null when it was sent. */
 export const describeLastFailure = ({ lastError }: WelcomeEmailProgress): string | null =>
